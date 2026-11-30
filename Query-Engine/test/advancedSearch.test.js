@@ -184,6 +184,28 @@ describe("unwrap", () => {
     })
 })
 
+describe("extract", () => {
+    test("?extract: only the selected field at its level, through the arrays; with unwrap, the path of the rows", async () => {
+        const { body } = await search({ name: "Villages" }, { collections: ["api"], query: { extract: "features.properties.village" } })
+        assert.deepEqual(body.map(doc => [doc.name, doc.source, doc._collection]), [["Villages", "https://api.example.org/villages", "api"]])
+        assert.deepEqual(body[0].features, [
+            { type: "Feature", properties: { village: "Etara" }, geometry: { type: "Point", coordinates: [25.3, 42.8] } },
+            { type: "Feature", properties: { village: "Bozhentsi" }, geometry: { type: "Point", coordinates: [25.4, 42.87] } }
+        ])
+        const rows = (await search({ name: "Villages" }, { collections: ["api"], query: { unwrap: "true", unwrapPath: "features", extract: "properties.village,geometry.type" } })).body
+        assert.deepEqual(rows.map(row => [row.properties, row.geometry, row.type, row.unWrappedFrom, row["../name"]]), [
+            [{ village: "Etara" }, { type: "Point" }, "Feature", "features", "Villages"],
+            [{ village: "Bozhentsi" }, { type: "Point" }, "Feature", "features", "Villages"]
+        ])
+    })
+
+    test("not a field of the search; a page keeps its limits; a bad path: 400", async () => {
+        const page = (await search({ kind: "item" }, { collections: ["api"], page: { limit: 3, skip: 0 }, query: { extract: "n" } })).body
+        assert.deepEqual([page.results.map(doc => Object.keys(doc).sort().join()), page.hasMore], [["_collection,n", "_collection,n", "_collection,n"], true])
+        assert.equal((await search({ kind: "item" }, { collections: ["api"], query: { extract: "n..x" } })).status, 400)
+    })
+})
+
 describe("collections", () => {
     test("without `collections` (older clients): API records and MinIO files only, as before - no datapoints, no _collection", async () => {
         const legacy = (await search({ kind: "item" })).body

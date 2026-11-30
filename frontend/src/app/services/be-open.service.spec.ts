@@ -322,4 +322,14 @@ describe('buildQueryRequest: unwrap', () => {
     expect(api.buildQueryRequest('Advanced search', '', { city: 'Rome' }, '', 'public', 'JSON', undefined, undefined, { unwrap: false, onlyArrayOfObjects: true })!.params)
       .toEqual({ format: 'JSON' });
   });
+
+  it('extract: the paths comma-separated in the query string, with or without unwrap', () => {
+    const { api } = service();
+    expect(api.buildQueryRequest('Advanced search', '', { city: 'Rome' }, '', 'public', 'JSON', undefined, undefined, { unwrap: false, extract: ['b.c', 'b.e'] })!.params)
+      .toEqual({ format: 'JSON', extract: 'b.c,b.e' });
+    expect(api.buildQueryRequest('Advanced search', '', { city: 'Rome' }, '', 'public', 'JSON', undefined, undefined, { unwrap: true, path: 'data', extract: ['b.c'] })!.params)
+      .toEqual({ format: 'JSON', unwrap: 'true', unwrapPath: 'data', extract: 'b.c' });
+    expect(api.buildQueryRequest('Advanced search', '', { city: 'Rome' }, '', 'public', 'JSON', undefined, undefined, { unwrap: false, extract: [] })!.params)
+      .toEqual({ format: 'JSON' });
+  });
 });

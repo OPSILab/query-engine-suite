@@ -18,6 +18,7 @@ function suggestionsPage(query) {
 }
 const isTrue = value => value === "true" || value === true
 const { unwrapPage, unwrapCapped, pathSegments } = require("../services/unwrap")
+const { extractTree, extractAnswer } = require("../services/extract")
 const { checkFilter, httpStatus } = require('../services/queryGuards')
 const dateFilter = require('../services/dateFilter')
 
@@ -95,8 +96,9 @@ const queryMongo = async (req, res) => {
     }
     // Advanced search
     const warnings = []
-    let page, collections
+    let page, collections, extract
     try {
+        extract = extractTree(req.query.extract) // a bad path: 400 before the search
         if (isTrue(req.query.unwrap))
             pathSegments(req.query.unwrapPath) // a bad path: 400 before the search
         page = advancedSearchPage(req.body)
@@ -107,8 +109,9 @@ const queryMongo = async (req, res) => {
     }
     // ?unwrap=true (&unwrapOnlyArrayOfObjects=true, &unwrapPath=data.items): the arrays of the results unwrapped
     // (services/unwrap.js; unwrapPath: another level than the top of the documents). Options,
-    // not fields: taken out of the query string (the fields of the body stay as they are)
-    const { unwrap, unwrapOnlyArrayOfObjects, unwrapPath, ...queryFields } = req.query
+    // not fields: taken out of the query string (the fields of the body stay as they are). ?extract=b.c: only that
+    // field at its level, its siblings left out (services/extract.js, after unwrap), an option too
+    const { unwrap, unwrapOnlyArrayOfObjects, unwrapPath, extract: _extract, ...queryFields } = req.query
     // "JSON" file type: the fields at the top level or in the rows of JSON arrays (one query: it used to be two
     // queries whose results were concatenated, so a document matching both came twice)
     const query = req.query.format == "JSON"
@@ -138,6 +141,7 @@ const queryMongo = async (req, res) => {
         }
         else
             result = await service.mongoQuery(query, req.body.prefix, req.body.bucketName, req.headers.visibility, page, warnings, collections)
+        result = extractAnswer(result, extract)
     }
     catch (error) {
         logger.error(error)

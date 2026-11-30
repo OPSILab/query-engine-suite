@@ -48,6 +48,7 @@ export const ADVANCED_SEARCH_PAGE_SIZE = 50;
  * Advanced search: the arrays of the results unwrapped by the Query-Engine (?unwrap=true): one result per element,
  * with unWrappedFrom (the array) and the other fields of the document as "../<field>". onlyArrayOfObjects
  * (?unwrapOnlyArrayOfObjects=true): only the arrays of objects, the arrays of values stay fields.
+ * extract (?extract=b.c,b.e, with or without unwrap): only those fields at their level, see below.
  */
 export interface UnwrapOptions {
   unwrap: boolean;
@@ -57,6 +58,12 @@ export interface UnwrapOptions {
    * array (only that one). The context is relative: "../" the object holding the arrays, "../../" the one above...
    */
   path?: string;
+  /**
+   * ?extract: dotted paths of fields (b.c). Of the object holding each one only the selected fields are kept, its
+   * other fields (b.d) are left out; the other levels stay as they are (a). Through the arrays (json.b.c: each row);
+   * after unwrap, the paths of the unwrapped results. Sent with unwrap off too (unwrap: false).
+   */
+  extract?: string[];
 }
 
 export interface ResultsPage {
@@ -264,7 +271,7 @@ export class BeopenAPIService {
    * collections: the collections searched by Advanced / Simple search (undefined: all of them).
    * unwrap: Advanced search only, options in the query string. The filters go in the body only (mongoQuery): the
    * Query-Engine reads them there (it also merges those of the query string, for older clients); the query string
-   * carries the file type (format) and the unwrap options, which it reads only there.
+   * carries the file type (format) and the unwrap / extract options, which it reads only there.
    */
   public buildQueryRequest(
     mode: string,
@@ -287,6 +294,7 @@ export class BeopenAPIService {
           if (unwrap.onlyArrayOfObjects) params["unwrapOnlyArrayOfObjects"] = "true";
           if (unwrap.path) params["unwrapPath"] = unwrap.path;
         }
+        if (unwrap?.extract?.length) params["extract"] = unwrap.extract.join(",");
         return { method: "POST", url, params, headers: { visibility }, body: { mongoQuery, ...(page ? { page } : {}), ...(collections ? { collections } : {}) } };
       }
       case "Query SQL":

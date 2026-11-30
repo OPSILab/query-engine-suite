@@ -912,6 +912,33 @@ describe('unwrap (Advanced search)', () => {
     expect(comp.unwrapOptions).toEqual({ unwrap: true, onlyArrayOfObjects: false, path: 'data.items' });
   });
 
+  it('extract: the paths (trimmed, comma-separated) sent with or without unwrap, "Load more results" included', async () => {
+    const { comp, http } = create({ backend: { query: (_f, body) => ({ results: [], hasMore: body.page.skip === 0, next: { api: 50 } }) } });
+    comp.lines = [{ key: 'city', value: 'Rome', type: 'String' }];
+    comp.extractPaths = ' b.c , ,b.e ';
+    expect(comp.unwrapOptions).toEqual({ unwrap: false, extract: ['b.c', 'b.e'] });
+    comp.minioQuery(false);
+    await flush();
+    comp.toggleUnwrap();
+    expect(comp.unwrapOptions).toEqual({ unwrap: true, onlyArrayOfObjects: false, extract: ['b.c', 'b.e'] });
+    comp.minioQuery(false);
+    await flush();
+    comp.extractPaths = '';
+    comp.loadMoreResults(); // the next page of the query on screen: with its options
+    await flush();
+    comp.minioQuery(false);
+    await flush();
+    const sent = http.requests.filter(r => r.method === 'POST' && r.url.endsWith('/api/query'))
+      .map(r => [r.options.params.get('unwrap'), r.options.params.get('extract')]);
+    expect(sent).toEqual([[null, 'b.c,b.e'], ['true', 'b.c,b.e'], ['true', 'b.c,b.e'], ['true', null]]);
+    comp.snippetLang = 'curl';
+    comp.extractPaths = 'b.c';
+    comp.refreshSnippet();
+    expect(comp.snippetCode).toContain('extract=b.c');
+    comp.setMode('Query SQL');
+    expect(comp.unwrapOptions).toBeUndefined();
+  });
+
   it('a result unwrapped at a deeper level: named after the top of its document, its MinIO metadata left out', async () => {
     expect(QueryEngineComponent.unwrappedDocument({ a: 1, unWrappedFrom: 'x', '../k': 1, '../../name': 'doc', '../name': 'inner' }))
       .toEqual({ prefix: '../../', name: 'doc' });

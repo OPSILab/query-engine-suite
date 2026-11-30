@@ -569,12 +569,17 @@ a.ds-external-link:hover .ds-external-link__icon {
   color: var(--ds-accent);
 }
 
-// the level to unwrap, next to the unwrap pills
-.ds-unwrap-path {
+// the level to unwrap, next to the unwrap pills; the fields to extract
+.ds-unwrap-path,
+.ds-extract-paths {
   width: 240px;
   max-width: 100%;
   height: 32px;
   font-size: calc(13px * var(--ds-font-scale));
+}
+
+.ds-extract-paths {
+  width: 360px;
 }
 
 // The notices of config.json for the mode (notices.<mode>): the yellow of .ds-collections__hint, a link in it

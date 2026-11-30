@@ -122,12 +122,23 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
   unwrapOnlyArrayOfObjects = false;
   // the level to unwrap (dotted path, e.g. data or data.items); empty: the top of the documents
   unwrapPath = '';
+  // the fields to extract, comma-separated dotted paths (b.c, b.e): only them at their level (see UnwrapOptions)
+  extractPaths = '';
 
-  /** The unwrap options of a request (Advanced search only). */
+  /** The paths of extractPaths, trimmed, without the empty ones. */
+  get extractList(): string[] {
+    return this.extractPaths.split(',').map(path => path.trim()).filter(path => path);
+  }
+
+  /** The unwrap / extract options of a request (Advanced search only). */
   get unwrapOptions(): UnwrapOptions | undefined {
-    if (this.mode !== "Advanced search" || !this.unwrap) return undefined;
+    const extract = this.extractList;
+    if (this.mode !== "Advanced search" || (!this.unwrap && !extract.length)) return undefined;
     const path = this.unwrapPath.trim();
-    return { unwrap: true, onlyArrayOfObjects: this.unwrapOnlyArrayOfObjects, ...(path ? { path } : {}) };
+    const unwrap: UnwrapOptions = this.unwrap
+      ? { unwrap: true, onlyArrayOfObjects: this.unwrapOnlyArrayOfObjects, ...(path ? { path } : {}) }
+      : { unwrap: false };
+    return extract.length ? { ...unwrap, extract } : unwrap;
   }
 
   /**

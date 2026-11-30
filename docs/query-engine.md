@@ -15,7 +15,7 @@ Source-Connector. Every endpoint is under `/api` (`basePath` in the configuratio
 | Kind | Searches | Request |
 |---|---|---|
 | **Simple search** | A word or value anywhere: MinIO files, and live the APIs of `apiConnectorConfig.apiUrls` (their [hidden fields](source-connector.html#hidden-fields-personal-data) as pseudonyms, with `hideFieldsSecret`) and (if enabled) Orion, as `simpleSearchOptions` says | `GET /api/query?value=…` with header `isRawQuery: yes` |
-| **Advanced search** | Key / value filters (text, date range, or just a key: the field exists) on the MongoDB collections, optionally unwrapping arrays | `POST /api/query?<key>=<value>…` with `{ mongoQuery, page, collections }` in the body |
+| **Advanced search** | Key / value filters (text, date range, or just a key: the field exists) on the MongoDB collections, optionally unwrapping arrays and extracting fields | `POST /api/query?<key>=<value>…` with `{ mongoQuery, page, collections }` in the body |
 | **SQL** | The PostgreSQL tables (only the collections with `toPostgres`) | `POST /api/query` with `{ query }` |
 | **GraphQL** | The Orion datapoints (`datapoints` query, cached) and the sources | `POST /graphql` |
 
@@ -28,6 +28,30 @@ A filter of type **Exists** in the Advanced search has a key and no value: it fi
 whatever its value. The frontend sends `{ "$exists": true }` for the key (as text, as the date ranges, parsed by the
 Query-Engine), with the file type as for the other filters: a top-level field, a field of the JSON or CSV rows, a
 property of a GeoJSON feature. `{ "$exists": false }` (the field is missing) is accepted by the API too.
+
+### Extract
+
+`?extract=b.c` in the Advanced search (the **Extract** field of the frontend) keeps, of the object holding the selected
+field, only that field: its siblings at the same level are left out, every other level stays as it is.
+
+```text
+[{ a: 1, b: { c: [1, 2, 3], d: 3 } }, { a: 2, b: { c: [3, 2, 1], d: 6 } }]   extract=b.c
+[{ a: 1, b: { c: [1, 2, 3] } },       { a: 2, b: { c: [3, 2, 1] } }]
+```
+
+- Several paths, comma-separated (`?extract=b.c,b.e`, or `extract` repeated): at each level the fields of all the
+  paths ending there are kept (`b: { c, e }`). A path may go on below another one (`b,b.c`: only `b`, with only `c`).
+- An array along the path: each element. A JSON file is a document with its rows in `json`: `json.b.c` keeps `b.c` in
+  every row. With **unwrap** the paths are those of the unwrapped results (`b.c` of the rows, `properties.village` of
+  the features unwrapped from a GeoJSON).
+- An object on the path without the selected field: its other fields are left out all the same (`b: {}`). A result
+  without the object leading to the field (no `b`, or `b` not an object): as it is.
+- The fields the Query-Engine adds to a result (`_collection`, `unWrappedFrom`) always stay (with a path of one field,
+  e.g. `extract=b`, the rest of the result is left out, `../<field>` of unwrap included).
+- Only the fields change: the results, the pages and the limits are the same as without it. It is not a filter: to
+  get only the results that have the field, add an Exists filter on it. A bad path (`b..c`): 400.
+
+Implementation: `api/services/extract.js`.
 
 ### Date filters
 
