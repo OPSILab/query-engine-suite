@@ -82,6 +82,22 @@ clears the fields typed before; a button is green only while the filters and the
 with the same filters and different fields (one country each) are told apart. The tooltip of a button shows its full
 name, then one line per filter, then its fields.
 
+**Groups and layout.** `"group": "<name>"` puts a button in a group; a group can also hold its buttons:
+`{ "group": "Wisita", "searches": [ { "label": …, "filters": … }, … ] }`. `presetSearchesLayout` (next to
+`presetSearches`) decides how they are shown:
+
+| `presetSearchesLayout` | |
+|---|---|
+| `"buttons"` (default) | one row of buttons, each as wide as its label; the groups are not shown |
+| `"cards"` | a card per group, all of the same size, its buttons (all of the same size) one under the other, scrolling past five |
+| `"groups"` | a row of group buttons; the buttons of the group clicked appear below them, in a grid |
+| `"expand"` | a row of group buttons; the group clicked opens in place, on a row of its own, with its buttons inside |
+
+The groups are in the order of their first button, the buttons without a group in a last one, **Other searches**. The
+groups are amber (the `--ds-fn` color of the theme), the buttons as above; a group holding the button whose filters are
+in the form shows it (a dot, or the green border of the card). In the layouts with groups the label of a button too long
+for it is cut: the tooltip has it in full.
+
 ## Login modes
 
 | `config.json` | Mode | Behaviour |

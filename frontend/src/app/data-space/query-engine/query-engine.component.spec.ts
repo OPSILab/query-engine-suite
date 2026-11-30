@@ -863,6 +863,43 @@ describe('ready searches (config.json "presetSearches")', () => {
     expect(comp.presetTitle(bulgaria)).toBe('Downloads (Bulgaria)\nsource = https://www.progettosmartera.com/api/v1/analyticsAppDownloads/\nResult fields narrow: apps.bulgaria');
   });
 
+  it('groups: "group" on a search or a group holding its searches; in the order of their first search, the others last', () => {
+    const f = [{ key: 'source', value: 'x' }];
+    const { comp } = create({ settings: { presetSearchesLayout: 'cards', presetSearches: [
+      { label: 'CH#2 observations', group: ' CH#2 ', filters: f },
+      { label: 'Loose', filters: f },
+      { group: 'Wisita', searches: [{ label: 'Bulgaria', filters: f }, { label: 'Bosnia', group: 'ignored', filters: f }, { label: 'no filters' }] },
+      { label: 'CH#2 sensors', group: 'CH#2', filters: f },
+      { group: '', searches: [{ label: 'Loose 2', filters: f }] },
+    ] } });
+    expect(comp.presetLayout).toBe('cards');
+    expect(comp.presetSearches.map(p => [p.label, p.group])).toEqual([
+      ['CH#2 observations', 'CH#2'], ['Loose', undefined], ['Bulgaria', 'Wisita'], ['Bosnia', 'Wisita'], ['CH#2 sensors', 'CH#2'], ['Loose 2', undefined],
+    ]);
+    expect(comp.presetGroups.map(g => [g.name, g.other, g.presets.map(p => p.label)])).toEqual([
+      ['CH#2', false, ['CH#2 observations', 'CH#2 sensors']],
+      ['Wisita', false, ['Bulgaria', 'Bosnia']],
+      ['', true, ['Loose', 'Loose 2']],
+    ]);
+    expect(comp.groupLabel(comp.presetGroups[2])).toBe('Other searches');
+  });
+
+  it('layout: buttons by default or when unknown; a group opened at a time; a group with the search in the form', () => {
+    const presetSearches = [{ label: 'A', group: 'G1', filters: [{ key: 'a', value: '1' }] }, { label: 'B', group: 'G2', filters: [{ key: 'b', value: '2' }] }];
+    expect(create({ settings: { presetSearches } }).comp.presetLayout).toBe('buttons');
+    expect(create({ settings: { presetSearches, presetSearchesLayout: 'tiles' } }).comp.presetLayout).toBe('buttons');
+    const { comp } = create({ settings: { presetSearches, presetSearchesLayout: 'expand' } });
+    expect(comp.presetLayout).toBe('expand');
+    comp.toggleGroup(1);
+    expect(comp.openGroup).toBe(1);
+    comp.toggleGroup(0);
+    expect(comp.openGroup).toBe(0);
+    comp.toggleGroup(0);
+    expect(comp.openGroup).toBeNull();
+    comp.applyPresetSearch(comp.presetGroups[1].presets[0]);
+    expect(comp.presetGroups.map(g => comp.isGroupActive(g))).toEqual([false, true]);
+  });
+
   it('none configured, or not a list: no buttons; entries without a label or a key left out', () => {
     expect(create().comp.presetSearches).toEqual([]);
     expect(create({ settings: { presetSearches: { label: 'x' } } }).comp.presetSearches).toEqual([]);

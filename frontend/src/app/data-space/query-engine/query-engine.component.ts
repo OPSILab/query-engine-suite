@@ -38,6 +38,25 @@ export interface PresetSearch {
   label: string;
   filters: PresetFilter[];
   fields?: ResultFields;
+  /** The group of the button (the layouts cards / groups / expand); none: the "Other searches" group. */
+  group?: string;
+}
+
+/**
+ * How the ready searches are shown (config.json "presetSearchesLayout"):
+ *  - buttons: one row of buttons, each as wide as its label (the default)
+ *  - cards: a card per group, all of the same size, its buttons one under the other (scrolling past five)
+ *  - groups: a row of group buttons; the buttons of the group clicked appear below them, in a grid
+ *  - expand: a row of group buttons; the group clicked opens in place, with its buttons inside it
+ */
+export type PresetLayout = 'buttons' | 'cards' | 'groups' | 'expand';
+export const PRESET_LAYOUTS: PresetLayout[] = ['buttons', 'cards', 'groups', 'expand'];
+
+/** A group of ready searches: its name (other: the searches without a group, named "Other searches"). */
+export interface PresetGroup {
+  name: string;
+  other: boolean;
+  presets: PresetSearch[];
 }
 
 /**
@@ -241,8 +260,12 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
   // Same condition TokenInterceptor uses to add the Authorization header.
   authEnabled = false;
 
-  // Advanced search: the ready searches of config.json ("presetSearches"), shown as buttons above the filters.
+  // Advanced search: the ready searches of config.json ("presetSearches"), shown as buttons above the filters, by group
+  // in the layouts but "buttons" (config.json "presetSearchesLayout"); openGroup: the group opened (groups / expand)
   presetSearches: PresetSearch[] = [];
+  presetLayout: PresetLayout = 'buttons';
+  presetGroups: PresetGroup[] = [];
+  openGroup: number | null = null;
 
   // Simple search: what the configuration leaves out (shown under the search field) - see QueryWarning.
   simpleSearchLimits: QueryWarning[] = [];
@@ -263,6 +286,9 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
   ) {
     this.authEnabled = !!this.configService.getSettings('enableAuthentication', false);
     this.presetSearches = QueryEngineComponent.readPresetSearches(this.configService.getSettings('presetSearches', []));
+    const layout = this.configService.getSettings('presetSearchesLayout', 'buttons');
+    this.presetLayout = PRESET_LAYOUTS.includes(layout) ? layout : 'buttons';
+    this.presetGroups = QueryEngineComponent.groupPresets(this.presetSearches);
     this.form = new UntypedFormGroup({
       mode: new UntypedFormControl(this.modes[1])
     });
@@ -388,13 +414,19 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
    *                                                                      "utc": false (the time zone of the browser)
    *   { "key": "...", "exists": true }                                   the field is there, any value (Exists)
    * and optionally "fields": { "mode": "select" | "extract" | "narrow", "paths": ["b.c", ...] } (or "paths": "b.c, b.e"),
-   * the fields of the results (see ResultFields); an unknown mode or no path: no fields.
+   * the fields of the results (see ResultFields); an unknown mode or no path: no fields; "group": "..." its group.
+   * A group can also hold its searches: { "group": "...", "searches": [{ "label": ..., "filters": ... }, ...] }.
    * Entries without a label or without a filter with a key are left out; values are kept as text.
    */
   static readPresetSearches(setting: unknown): PresetSearch[] {
     if (!Array.isArray(setting)) return [];
     const text = (v: any): string | undefined => v === undefined || v === null || v === '' ? undefined : String(v);
-    return setting
+    const groupOf = (v: any): string | undefined => typeof v === 'string' && v.trim() ? v.trim() : undefined;
+    // a group with its searches: each one with that group
+    const flat = setting.flatMap((entry: any) => Array.isArray(entry?.searches)
+      ? entry.searches.map((preset: any) => ({ ...preset, group: groupOf(entry.group) }))
+      : [entry]);
+    return flat
       .map((preset: any) => ({
         label: typeof preset?.label === 'string' ? preset.label.trim() : '',
         filters: (Array.isArray(preset?.filters) ? preset.filters : [])
@@ -409,8 +441,40 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
           })
           .filter((f: PresetFilter | null): f is PresetFilter => !!f),
         ...QueryEngineComponent.readPresetFields(preset?.fields),
+        ...(groupOf(preset?.group) ? { group: groupOf(preset.group) } : {}),
       }))
       .filter(preset => preset.label && preset.filters.length);
+  }
+
+  /** The groups of the ready searches, in the order of their first search; those without a group last ("other"). */
+  static groupPresets(presets: PresetSearch[]): PresetGroup[] {
+    const groups: PresetGroup[] = [];
+    const other: PresetGroup = { name: '', other: true, presets: [] };
+    for (const preset of presets) {
+      if (!preset.group) {
+        other.presets.push(preset);
+        continue;
+      }
+      let group = groups.find(g => g.name === preset.group);
+      if (!group) groups.push(group = { name: preset.group, other: false, presets: [] });
+      group.presets.push(preset);
+    }
+    return other.presets.length ? [...groups, other] : groups;
+  }
+
+  /** The name of a group as shown. */
+  groupLabel(group: PresetGroup): string {
+    return group.other ? this.tr('Other searches') : group.name;
+  }
+
+  /** A group with the ready search whose filters are in the form. */
+  isGroupActive(group: PresetGroup): boolean {
+    return group.presets.some(preset => this.isPresetActive(preset));
+  }
+
+  /** groups / expand: opens a group (one at a time), or closes it. */
+  toggleGroup(index: number): void {
+    this.openGroup = this.openGroup === index ? null : index;
   }
 
   /** The "fields" of a ready search: { fields } or nothing (an unknown mode, no path). */

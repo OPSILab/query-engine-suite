@@ -569,6 +569,169 @@ a.ds-external-link:hover .ds-external-link__icon {
   color: var(--ds-accent);
 }
 
+// The layouts of the ready searches by group (config.json "presetSearchesLayout"): the buttons all of the same size
+// (the full label in the tooltip), the groups in the amber of the theme (--ds-fn), the searches as above.
+.ds-preset--fixed {
+  width: 100%;
+  max-width: none;
+  height: 32px;
+  padding: 0 12px;
+}
+
+.ds-preset-count {
+  flex: none;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ds-fn) 14%, transparent);
+  color: var(--ds-fn);
+  font-size: calc(11px * var(--ds-font-scale));
+  font-weight: 600;
+  text-align: center;
+}
+
+// cards: one per group, all of the same size; past five searches the list scrolls
+.ds-preset-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 12px;
+}
+
+.ds-preset-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--ds-border);
+  border-top: 3px solid color-mix(in srgb, var(--ds-fn) 55%, transparent);
+  border-radius: 10px;
+  background: var(--ds-bg-elevated);
+}
+
+.ds-preset-card--active {
+  border-color: var(--ds-accent-border);
+  border-top-color: var(--ds-accent);
+}
+
+.ds-preset-card__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ds-fn);
+  font-size: calc(13px * var(--ds-font-scale));
+  font-weight: 600;
+}
+
+.ds-preset-card__name,
+.ds-preset-group__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-preset-card__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: calc(5 * 32px + 4 * 6px);
+  overflow-y: auto;
+}
+
+// groups / expand: the group buttons
+.ds-preset-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ds-preset-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 280px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--ds-fn) 40%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ds-fn) 8%, var(--ds-bg-elevated));
+  color: var(--ds-fn);
+  font-family: inherit;
+  font-size: calc(13px * var(--ds-font-scale));
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.ds-preset-group:hover {
+  border-color: color-mix(in srgb, var(--ds-fn) 65%, transparent);
+}
+
+.ds-preset-group:focus {
+  outline: none;
+}
+
+.ds-preset-group:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ds-fn) 60%, transparent);
+  outline-offset: 1px;
+}
+
+.ds-preset-group--open {
+  background: color-mix(in srgb, var(--ds-fn) 18%, var(--ds-bg-elevated));
+  border-color: var(--ds-fn);
+}
+
+// a group with the search in the form: a dot of the accent
+.ds-preset-group--active::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ds-accent);
+}
+
+.ds-preset-group__chevron {
+  flex: none;
+  transition: transform 120ms ease;
+}
+
+.ds-preset-group--open .ds-preset-group__chevron {
+  transform: rotate(180deg);
+}
+
+// the searches of a group: a grid of buttons of the same size
+.ds-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.ds-preset-grid--below {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed color-mix(in srgb, var(--ds-fn) 40%, transparent);
+}
+
+// expand: the group opened in place, on a row of its own, its searches inside
+.ds-preset-group-open {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  flex-basis: 100%;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--ds-fn) 45%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ds-fn) 5%, transparent);
+
+  .ds-preset-grid {
+    width: 100%;
+  }
+}
+
 // the level to unwrap, next to the unwrap pills; the paths of the result fields
 .ds-unwrap-path,
 .ds-fields-paths {
