@@ -18,90 +18,11 @@
     "accountURL": "https://dx-lab.eng.it/auth/realms/smartera/account",
     "userURL": "https://dx-lab.eng.it/auth/realms/smartera/protocol/openid-connect/userinfo"
   },
+  "presetSearchesLayout": "groups",
   "presetSearches": [
     {
-      "label": "Wisita - Val di Sole/East Herz/Bosnia itineraryViews",
-      "filters": [
-        {
-          "key": "source",
-          "value": "https://www.progettosmartera.com/api/v1/analytics/itineraryViews/"
-        }
-      ]
-    },
-    {
-      "label": "Wisita - Val di Sole/East Herz/Bosnia poiViews",
-      "filters": [
-        {
-          "key": "source",
-          "value": "https://www.progettosmartera.com/api/v1/analytics/poiViews/"
-        }
-      ]
-    },
-    {
-      "label": "Wisita - Val di Sole/East Herz/Bosnia poiByItineraryViews",
-      "filters": [
-        {
-          "key": "source",
-          "value": "https://www.progettosmartera.com/api/v1/analytics/poiByItineraryViews/"
-        }
-      ]
-    },
-    {
-      "label": "Wisita - Val di Sole/East Herz/Bosnia analyticsAppDownloads",
-      "filters": [
-        {
-          "key": "source",
-          "value": "https://www.progettosmartera.com/api/v1/analyticsAppDownloads/"
-        }
-      ]
-    },
-    {
-      "label": "CH#9 JourneyStatistics",
-      "filters": [
-        {
-          "key": "source",
-          "value": "https://toyota-v2-be-cmeufdczc6gde4bf.westeurope-01.azurewebsites.net/api/v1/Route/JourneyStatistics"
-        }
-      ]
-    },
-    {
-      "label": "CH#4 kpis",
-      "filters": [
-        {
-          "key": "source",
-          "value": "https://api-neurofarming.8bellsresearch.com/api/v1/kpis"
-        }
-      ]
-    },
-    {
-      "label": "CH#11 pois",
-      "filters": [
-        {
-          "key": "source",
-          "value": "https://devetaki.travel2fit.eu/wp-json/t2d/v1/pois"
-        }
-      ]
-    },
-    {
-      "label": "CH#11 villages",
-      "filters": [
-        {
-          "key": "source",
-          "value": "https://devetaki.travel2fit.eu/wp-json/t2d/v1/villages"
-        }
-      ]
-    },
-    {
-      "label": "CH#7 search",
-      "filters": [
-        {
-          "key": "source",
-          "value": "https://agrotour.eu/api/v1/search"
-        }
-      ]
-    },
-    {
       "label": "CH#2 observations",
+      "group": "CH#2",
       "filters": [
         {
           "key": "source",
@@ -111,6 +32,7 @@
     },
     {
       "label": "CH#2 sensors",
+      "group": "CH#2",
       "filters": [
         {
           "key": "source",
@@ -119,7 +41,38 @@
       ]
     },
     {
+      "label": "CH#4 kpis",
+      "group": "CH#4",
+      "filters": [
+        {
+          "key": "source",
+          "value": "https://api-neurofarming.8bellsresearch.com/api/v1/kpis"
+        }
+      ]
+    },
+    {
+      "label": "CH#5 businesses",
+      "group": "CH#5",
+      "filters": [
+        {
+          "key": "source",
+          "value": "https://www.maaseutupalvelut.fi/api/data/v1/directory/businesses"
+        }
+      ]
+    },
+    {
+      "label": "CH#7 search",
+      "group": "CH#7",
+      "filters": [
+        {
+          "key": "source",
+          "value": "https://agrotour.eu/api/v1/search"
+        }
+      ]
+    },
+    {
       "label": "CH#8 tourism",
+      "group": "CH#8",
       "filters": [
         {
           "key": "source",
@@ -129,6 +82,7 @@
     },
     {
       "label": "CH#8 kpis",
+      "group": "CH#8",
       "filters": [
         {
           "key": "source",
@@ -137,13 +91,116 @@
       ]
     },
     {
+      "label": "CH#9 Journey Statistics",
+      "group": "CH#9",
+      "filters": [
+        {
+          "key": "source",
+          "value": "https://toyota-v2-be-cmeufdczc6gde4bf.westeurope-01.azurewebsites.net/api/v1/Route/JourneyStatistics"
+        }
+      ]
+    },
+    {
+      "label": "CH#10 appointments",
+      "group": "CH#10",
+      "filters": [
+        {
+          "key": "source",
+          "value": "https://ruralmedai.iwelli.com:8443/hapifhir/baseDstu3/Appointment"
+        }
+      ]
+    },
+    {
+      "label": "CH#11 pois",
+      "group": "CH#11",
+      "filters": [
+        {
+          "key": "source",
+          "value": "https://devetaki.travel2fit.eu/wp-json/t2d/v1/pois"
+        }
+      ]
+    },
+    {
+      "label": "CH#11 villages",
+      "group": "CH#11",
+      "filters": [
+        {
+          "key": "source",
+          "value": "https://devetaki.travel2fit.eu/wp-json/t2d/v1/villages"
+        }
+      ]
+    },
+    {
       "label": "Val di Sole Pilot - Matomo",
+      "group": "Val di Sole Pilot - Matomo",
       "filters": [
         {
           "key": "source",
           "value": "https://egnition-smarteravaldisole.stage.municipia.eng.it/api/v1/analyticsDb/"
         }
       ]
+    },
+    {
+      "label": "Wisita - East Herz/Bosnia itinerary views",
+      "group": "Wisita",
+      "filters": [
+        {
+          "key": "source",
+          "value": "https://www.progettosmartera.com/api/v1/analytics/itineraryViews/"
+        }
+      ]
+    },
+    {
+      "label": "Wisita - East Herz/Bosnia poi views",
+      "group": "Wisita",
+      "filters": [
+        {
+          "key": "source",
+          "value": "https://www.progettosmartera.com/api/v1/analytics/poiViews/"
+        }
+      ]
+    },
+    {
+      "label": "Wisita - East Herz/Bosnia poi by itinerary views",
+      "group": "Wisita",
+      "filters": [
+        {
+          "key": "source",
+          "value": "https://www.progettosmartera.com/api/v1/analytics/poiByItineraryViews/"
+        }
+      ]
+    },
+    {
+      "label": "Wisita - Bulgaria analytics app downloads",
+      "group": "Wisita",
+      "filters": [
+        {
+          "key": "source",
+          "value": "https://www.progettosmartera.com/api/v1/analyticsAppDownloads/"
+        }
+      ],
+      "fields": {
+        "mode": "narrow",
+        "paths": [
+          "apps.bulgaria"
+        ]
+      }
+    },
+    {
+      "label": "Wisita - Bosnia analytics app downloads",
+      "group": "Wisita",
+      "filters": [
+        {
+          "key": "source",
+          "value": "https://www.progettosmartera.com/api/v1/analyticsAppDownloads/"
+        }
+      ],
+      "fields": {
+        "mode": "narrow",
+        "paths": [
+          "apps.bosnia"
+        ]
+      }
     }
   ],
   "statusLogSince": {
@@ -151,6 +208,6 @@
     "successes": "2026-11-03"
   },
   "authNotRequired": true,
-  "sourceConnectorBaseUrl" : "http://localhost:3000",
+  "sourceConnectorBaseUrl": "http://localhost:3000",
   "userFromToken": true
 }
