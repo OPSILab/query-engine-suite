@@ -64,14 +64,23 @@ language of the site, else English); `level` `"info"` (blue) or `"warning"` (yel
   { "label": "Created in January, with a city", "filters": [
     { "key": "created", "from": "2026-01-01", "to": "2026-02-01" },
     { "key": "city", "exists": true }
-  ] }
+  ] },
+  { "label": "App downloads (Bulgaria)",
+    "filters": [ { "key": "source", "value": "https://api.example.org/analyticsAppDownloads/" } ],
+    "fields": { "mode": "narrow", "paths": ["apps.bulgaria"] } }
 ]
 ```
 
 A filter is one of the value types of the Advanced search: `{ key, value }` a value (String); `{ key, from, to }` a date
 range (Date: from included, to excluded, one bound is enough; `YYYY-MM-DD` or a date and time; UTC unless
-`"utc": false`, the time zone of the browser); `{ key, "exists": true }` the field is there, any value (Exists). The
-tooltip of a button shows its full name, then one line per filter.
+`"utc": false`, the time zone of the browser); `{ key, "exists": true }` the field is there, any value (Exists).
+
+`fields` (optional): the fields of the results of the button, as the **Fields of the results** row of the
+Advanced search - `mode` `select`, `extract` or `narrow`, `paths` a list (or a comma-separated text) of dotted paths;
+see [Fields of the results](query-engine.html#fields-of-the-results-select-extract-narrow). A button without `fields`
+clears the fields typed before; a button is green only while the filters and the fields are its own, so two buttons
+with the same filters and different fields (one country each) are told apart. The tooltip of a button shows its full
+name, then one line per filter, then its fields.
 
 ## Login modes
 

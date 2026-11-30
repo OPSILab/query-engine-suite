@@ -3,7 +3,7 @@ import { Observable, Subscription, defer, finalize, firstValueFrom, take } from 
 import { ToastService, ToastStatus } from '../../services/toast.service';
 
 import { MODE_NOTICES, NoticesService, SiteNotice } from '../../services/notices.service';
-import { BeopenAPIService, UnwrapOptions, ResultFieldsMode, CollectionInfo, QueryWarning, ResultsPage, SuggestionsPage } from '../../services/be-open.service';
+import { BeopenAPIService, UnwrapOptions, ResultFields, ResultFieldsMode, CollectionInfo, QueryWarning, ResultsPage, SuggestionsPage } from '../../services/be-open.service';
 import { BucketObject } from '../../model/BucketObject';
 import { TranslateService } from '@ngx-translate/core';
 import { UntypedFormGroup, UntypedFormControl } from '@angular/forms';
@@ -30,10 +30,14 @@ export interface PresetFilter {
   utc?: boolean;
 }
 
-/** A ready Advanced search of config.json ("presetSearches"): a button that fills the filters. */
+/**
+ * A ready Advanced search of config.json ("presetSearches"): a button that fills the filters, and the fields of the
+ * results (select / extract / narrow and their paths) when it has them.
+ */
 export interface PresetSearch {
   label: string;
   filters: PresetFilter[];
+  fields?: ResultFields;
 }
 
 /**
@@ -317,7 +321,7 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
 
   /**
    * Tooltip of a ready search button: its full name (the button may cut it), then a line per filter:
-   * key = value, key: from → to (or ≥ from / < to, a single bound), key: exists.
+   * key = value, key: from → to (or ≥ from / < to, a single bound), key: exists; then its result fields (Narrow: b.c).
    */
   presetTitle(preset: PresetSearch): string {
     const describe = (f: PresetFilter): string => {
@@ -329,12 +333,20 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
       }
       return `${f.key} = ${f.value}`;
     };
-    return [preset.label, ...preset.filters.map(describe)].join('\n');
+    const fields = preset.fields ? [`${this.tr('Result fields ' + preset.fields.mode)}: ${preset.fields.paths.join(', ')}`] : [];
+    return [preset.label, ...preset.filters.map(describe), ...fields].join('\n');
   }
 
-  /** The ready search whose filters are the ones in the form (green, like the GraphQL / SQL examples). */
+  /**
+   * The ready search whose filters and result fields are the ones in the form (green, like the GraphQL / SQL
+   * examples): a button without fields only while no field is typed.
+   */
   isPresetActive(preset: PresetSearch): boolean {
-    return this.lines.length === preset.filters.length && preset.filters.every((f, i) => {
+    const paths = this.fieldsList;
+    const sameFields = preset.fields
+      ? this.fieldsMode === preset.fields.mode && paths.join(',') === preset.fields.paths.join(',')
+      : !paths.length;
+    return sameFields && this.lines.length === preset.filters.length && preset.filters.every((f, i) => {
       const l = this.lines[i];
       if (l.key !== f.key) return false;
       if (f.type === 'Exists') return l.type === 'Exists';
@@ -344,9 +356,16 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
     });
   }
 
-  /** A button of the ready searches: fills the filters like a link does (the search starts with Apply Query). */
+  /**
+   * A button of the ready searches: fills the filters like a link does (the search starts with Apply Query), and the
+   * result fields: those of the button, or none (the fields typed before are cleared).
+   */
   applyPresetSearch(preset: PresetSearch): void {
     this.fillFilters(preset.filters);
+    if (preset.fields)
+      this.fieldsMode = preset.fields.mode;
+    this.fieldsPaths = preset.fields ? preset.fields.paths.join(', ') : '';
+    this.refreshSnippet();
   }
 
   /** Advanced search with these filters (the ones without a key left out). */
@@ -368,6 +387,8 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
    *                                                                      excluded, one bound is enough; UTC unless
    *                                                                      "utc": false (the time zone of the browser)
    *   { "key": "...", "exists": true }                                   the field is there, any value (Exists)
+   * and optionally "fields": { "mode": "select" | "extract" | "narrow", "paths": ["b.c", ...] } (or "paths": "b.c, b.e"),
+   * the fields of the results (see ResultFields); an unknown mode or no path: no fields.
    * Entries without a label or without a filter with a key are left out; values are kept as text.
    */
   static readPresetSearches(setting: unknown): PresetSearch[] {
@@ -387,8 +408,20 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
             return { key: f.key, type: 'String', value: f.value === undefined || f.value === null ? '' : String(f.value) };
           })
           .filter((f: PresetFilter | null): f is PresetFilter => !!f),
+        ...QueryEngineComponent.readPresetFields(preset?.fields),
       }))
       .filter(preset => preset.label && preset.filters.length);
+  }
+
+  /** The "fields" of a ready search: { fields } or nothing (an unknown mode, no path). */
+  private static readPresetFields(fields: any): { fields?: ResultFields } {
+    const modes: ResultFieldsMode[] = ['select', 'extract', 'narrow'];
+    if (!fields || typeof fields !== 'object' || !modes.includes(fields.mode)) return {};
+    const paths = (Array.isArray(fields.paths) ? fields.paths : typeof fields.paths === 'string' ? fields.paths.split(',') : [])
+      .filter((path: any) => typeof path === 'string')
+      .map((path: string) => path.trim())
+      .filter((path: string) => path);
+    return paths.length ? { fields: { mode: fields.mode, paths } } : {};
   }
 
   /** A date of config.json (2026-01-01, or with a time) as the date fields of a Date filter take it (datetime-local). */

@@ -837,6 +837,32 @@ describe('ready searches (config.json "presetSearches")', () => {
     expect(comp.isPresetActive(preset)).toBe(false);
   });
 
+  it('result fields: read, filled in the form and sent, green only with them, in the tooltip; a button without them clears them', async () => {
+    const source = { key: 'source', value: 'https://www.progettosmartera.com/api/v1/analyticsAppDownloads/' };
+    const { comp, http } = create({ settings: { presetSearches: [
+      { label: 'Downloads (Bulgaria)', filters: [source], fields: { mode: 'narrow', paths: ['apps.bulgaria'] } },
+      { label: 'Downloads (Bosnia)', filters: [source], fields: { mode: 'extract', paths: ' apps.bosnia ' } },
+      { label: 'Downloads', filters: [source], fields: { mode: 'project', paths: ['apps'] } },   // unknown mode: no fields
+      { label: 'No paths', filters: [source], fields: { mode: 'select', paths: [' ', 3] } },
+    ] } });
+    const [bulgaria, bosnia, all, noPaths] = comp.presetSearches;
+    expect([bulgaria.fields, bosnia.fields, all.fields, noPaths.fields])
+      .toEqual([{ mode: 'narrow', paths: ['apps.bulgaria'] }, { mode: 'extract', paths: ['apps.bosnia'] }, undefined, undefined]);
+    comp.applyPresetSearch(bulgaria);
+    expect([comp.fieldsMode, comp.fieldsPaths]).toEqual(['narrow', 'apps.bulgaria']);
+    expect([bulgaria, bosnia, all].map(p => comp.isPresetActive(p))).toEqual([true, false, false]);
+    comp.minioQuery(false);
+    await flush();
+    expect(http.requests.filter(r => r.method === 'POST').pop()!.options.params.get('narrow')).toBe('apps.bulgaria');
+    comp.applyPresetSearch(bosnia);
+    expect([bulgaria, bosnia, all].map(p => comp.isPresetActive(p))).toEqual([false, true, false]);
+    comp.fieldsPaths = 'apps.bosnia, x';
+    expect(comp.isPresetActive(bosnia)).toBe(false);
+    comp.applyPresetSearch(all);
+    expect([comp.fieldsPaths, comp.isPresetActive(all)]).toEqual(['', true]);
+    expect(comp.presetTitle(bulgaria)).toBe('Downloads (Bulgaria)\nsource = https://www.progettosmartera.com/api/v1/analyticsAppDownloads/\nResult fields narrow: apps.bulgaria');
+  });
+
   it('none configured, or not a list: no buttons; entries without a label or a key left out', () => {
     expect(create().comp.presetSearches).toEqual([]);
     expect(create({ settings: { presetSearches: { label: 'x' } } }).comp.presetSearches).toEqual([]);
