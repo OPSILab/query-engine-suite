@@ -128,6 +128,7 @@ a:focus, a:hover {
   --ds-shadow: rgba(28, 28, 25, 0.06);
   --ds-kw: var(--ds-accent);
   --ds-fn: #92400E;
+  --ds-group: #4C5FA8; // groups of the ready searches: slate indigo, beside the teal accent
   --ds-str: #166534;
   --ds-num: #6D28D9;
   --ds-op: var(--ds-text-muted);
@@ -151,6 +152,7 @@ a:focus, a:hover {
   --ds-shadow: rgba(0, 0, 0, 0.35);
   --ds-kw: var(--ds-accent);
   --ds-fn: #FCD34D;
+  --ds-group: #A5B4FC; // groups of the ready searches: soft indigo, beside the mint accent
   --ds-str: #86EFAC;
   --ds-num: #C4B5FD;
   --ds-op: var(--ds-text-muted);
@@ -175,6 +177,7 @@ a:focus, a:hover {
   --ds-shadow: rgba(0, 0, 0, 0.30);
   --ds-kw: var(--ds-accent);
   --ds-fn: #F2CB7E;
+  --ds-group: #D2CAF6; // groups of the ready searches: lavender, beside the light cyan accent
   --ds-str: #A9E2A4;
   --ds-num: #D0BFFF;
   --ds-op: var(--ds-text-muted);
@@ -199,6 +202,7 @@ a:focus, a:hover {
   --ds-shadow: rgba(19, 33, 47, 0.07);
   --ds-kw: var(--ds-accent);
   --ds-fn: #8A4B0F;
+  --ds-group: #1A6666; // groups of the ready searches: deep teal, beside the blue accent
   --ds-str: #1F6B3A;
   --ds-num: #6A3FB5;
   --ds-op: var(--ds-text-muted);
@@ -223,6 +227,7 @@ a:focus, a:hover {
   --ds-shadow: rgba(0, 0, 0, 0.40);
   --ds-kw: var(--ds-accent);
   --ds-fn: #F2C97D;
+  --ds-group: #86D4C4; // groups of the ready searches: sea green, beside the light blue accent
   --ds-str: #8FD9A8;
   --ds-num: #C3B4FA;
   --ds-op: var(--ds-text-muted);
@@ -247,6 +252,7 @@ a:focus, a:hover {
   --ds-shadow: rgba(43, 40, 32, 0.07);
   --ds-kw: var(--ds-accent);
   --ds-fn: #8A5A1F;
+  --ds-group: #8A4F35; // groups of the ready searches: terracotta, beside the olive grey accent
   --ds-str: #4E6B2A;
   --ds-num: #6B4E8A;
   --ds-op: var(--ds-text-muted);
@@ -271,6 +277,7 @@ a:focus, a:hover {
   --ds-shadow: rgba(0, 0, 0, 0.40);
   --ds-kw: var(--ds-accent);
   --ds-fn: #F0C27A;
+  --ds-group: #E8B07C; // groups of the ready searches: apricot, beside the lime accent
   --ds-str: #AFBE8F;
   --ds-num: #D9BCE6;
   --ds-op: var(--ds-text-muted);
@@ -302,6 +309,7 @@ a:focus, a:hover {
   --ds-shadow: rgba(0, 0, 0, 0.35);
   --ds-kw: var(--ds-accent);
   --ds-fn: #F5C77E;
+  --ds-group: #F2B4D2; // groups of the ready searches: rose, beside the periwinkle accent
   --ds-str: #9AE6B4;
   --ds-num: #F0ABFC;
   --ds-op: var(--ds-text-muted);
@@ -329,6 +337,7 @@ a:focus, a:hover {
   --ds-shadow: rgba(26, 28, 36, 0.07);
   --ds-kw: var(--ds-accent);
   --ds-fn: #9A3412;
+  --ds-group: #0D6961; // groups of the ready searches: teal, beside the indigo accent
   --ds-str: #166534;
   --ds-num: #9D174D;
   --ds-op: var(--ds-text-muted);
@@ -356,6 +365,7 @@ a:focus, a:hover {
   --ds-shadow: rgba(0, 0, 0, 0.40);
   --ds-kw: var(--ds-accent);
   --ds-fn: #E9C46A;
+  --ds-group: #E3BE6A; // groups of the ready searches: wheat, beside the leaf green accent
   --ds-str: #CDE7B0;
   --ds-num: #E7B6F2;
   --ds-op: var(--ds-text-muted);
@@ -383,6 +393,7 @@ a:focus, a:hover {
   --ds-shadow: rgba(0, 0, 0, 0.40);
   --ds-kw: var(--ds-accent);
   --ds-fn: #FDE68A;
+  --ds-group: #F5A8CF; // groups of the ready searches: pink, beside the orange accent
   --ds-str: #B9E3A8;
   --ds-num: #C4B5FD;
   --ds-op: var(--ds-text-muted);
@@ -431,6 +442,7 @@ a:focus, a:hover {
   --ds-shadow: rgba(0, 0, 0, 0.45);
   --ds-kw: var(--ds-accent);
   --ds-fn: #FDE68A;
+  --ds-group: #C4B5FD; // groups of the ready searches: violet, beside the sky accent
   --ds-str: #86EFAC;
   --ds-num: #F0ABFC;
   --ds-op: var(--ds-text-muted);
@@ -456,6 +468,7 @@ a:focus, a:hover {
   --ds-shadow: rgba(22, 49, 42, 0.08);
   --ds-kw: var(--ds-accent);
   --ds-fn: #9A4A12;
+  --ds-group: #105501; // groups of the ready searches: blue, beside the green accent
   --ds-str: #2D6A1F;
   --ds-num: #6B2FB3;
   --ds-op: var(--ds-text-muted);

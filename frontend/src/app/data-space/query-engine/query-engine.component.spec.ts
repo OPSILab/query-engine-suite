@@ -55,14 +55,14 @@ function fakeHttp(backend: Backend) {
 }
 
 // url: the address of the page (its query params through the real Angular parser), e.g. '/?key=a&value=1'
-function create({ backend = {} as Backend, settings = {}, token = null as string | null, translation = {} as any, url = '/' } = {}) {
+function create({ backend = {} as Backend, settings = {}, token = null as string | null, translation = {} as any, url = '/', loggedIn = undefined as boolean | undefined } = {}) {
   const allSettings: any = { beopenApiBaseUrl: 'http://qe', ...settings };
   const config = {
     getSettings: (key?: string, defaultValue?: any) => !key ? allSettings : (allSettings[key] ?? defaultValue),
   };
   const http = fakeHttp(backend);
   const api = new BeopenAPIService(http as any, config as any);
-  const auth = { accessToken: () => of(token), accessTokenNow: () => token };
+  const auth = { accessToken: () => of(token), accessTokenNow: () => token, ...(loggedIn === undefined ? {} : { authenticated$: of(loggedIn) }) };
   const shared = { userRoles$: of([]) };
   const toast = { show: vi.fn() };
   const comp = new QueryEngineComponent(
@@ -898,6 +898,36 @@ describe('ready searches (config.json "presetSearches")', () => {
     expect(comp.openGroup).toBeNull();
     comp.applyPresetSearch(comp.presetGroups[1].presets[0]);
     expect(comp.presetGroups.map(g => comp.isGroupActive(g))).toEqual([false, true]);
+  });
+
+  it('layout chosen by the user: logged in only, remembered in this browser; the one of config.json not remembered', async () => {
+    localStorage.removeItem(QueryEngineComponent.PRESET_LAYOUT_STORAGE_KEY);
+    const presetSearches = [{ label: 'A', group: 'G1', filters: [{ key: 'a', value: '1' }] }];
+    const anonymous = create({ settings: { presetSearches, presetSearchesLayout: 'cards' }, loggedIn: false });
+    await anonymous.comp.ngOnInit();
+    anonymous.comp.setPresetLayout('expand'); // no switch without login: ignored
+    expect([anonymous.comp.loggedIn, anonymous.comp.presetLayout, localStorage.getItem(QueryEngineComponent.PRESET_LAYOUT_STORAGE_KEY)]).toEqual([false, 'cards', null]);
+
+    const { comp } = create({ settings: { presetSearches, presetSearchesLayout: 'cards' }, loggedIn: true });
+    await comp.ngOnInit();
+    comp.toggleGroup(0);
+    comp.setPresetLayout('expand');
+    expect([comp.loggedIn, comp.presetLayout, comp.openGroup, localStorage.getItem(QueryEngineComponent.PRESET_LAYOUT_STORAGE_KEY)]).toEqual([true, 'expand', null, 'expand']);
+    // a new page, logged in: the choice; logged out: config.json
+    const again = create({ settings: { presetSearches, presetSearchesLayout: 'cards' }, loggedIn: true });
+    await again.comp.ngOnInit();
+    expect(again.comp.presetLayout).toBe('expand');
+    const out = create({ settings: { presetSearches, presetSearchesLayout: 'cards' }, loggedIn: false });
+    await out.comp.ngOnInit();
+    expect(out.comp.presetLayout).toBe('cards');
+    // the layout of config.json chosen again: forgotten (config.json decides again)
+    comp.setPresetLayout('cards');
+    expect([comp.presetLayout, localStorage.getItem(QueryEngineComponent.PRESET_LAYOUT_STORAGE_KEY)]).toEqual(['cards', null]);
+    localStorage.setItem(QueryEngineComponent.PRESET_LAYOUT_STORAGE_KEY, 'tiles'); // unknown: config.json
+    const unknown = create({ settings: { presetSearches, presetSearchesLayout: 'groups' }, loggedIn: true });
+    await unknown.comp.ngOnInit();
+    expect(unknown.comp.presetLayout).toBe('groups');
+    localStorage.removeItem(QueryEngineComponent.PRESET_LAYOUT_STORAGE_KEY);
   });
 
   it('none configured, or not a list: no buttons; entries without a label or a key left out', () => {

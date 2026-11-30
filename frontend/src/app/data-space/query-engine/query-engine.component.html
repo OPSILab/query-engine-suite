@@ -116,6 +116,31 @@
                 >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>
               </button>
+              <!-- the layout, chosen by the user logged in (remembered in this browser) -->
+              @if (loggedIn) {
+                <div class="ds-layout-switch" role="group" [attr.aria-label]="'Preset layout' | translate">
+                  @for (layout of presetLayouts; track layout) {
+                    <button
+                      type="button"
+                      class="ds-layout-switch__button"
+                      [class.ds-layout-switch__button--active]="presetLayout === layout"
+                      [attr.aria-pressed]="presetLayout === layout"
+                      [attr.aria-label]="'Preset layout ' + layout | translate"
+                      [title]="'Preset layout ' + layout | translate"
+                      (click)="setPresetLayout(layout)"
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        @switch (layout) {
+                          @case ('buttons') { <rect x="3" y="5" width="8" height="5" rx="2"/><rect x="13" y="5" width="8" height="5" rx="2"/><rect x="3" y="14" width="12" height="5" rx="2"/> }
+                          @case ('cards') { <rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/> }
+                          @case ('groups') { <rect x="3" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><path d="M3 12h18" stroke-dasharray="2 3"/><rect x="3" y="16" width="8" height="5" rx="1.5"/><rect x="13" y="16" width="8" height="5" rx="1.5"/> }
+                          @case ('expand') { <rect x="2" y="3" width="20" height="11" rx="2"/><rect x="5" y="6" width="6" height="2" rx="1"/><path d="M5 11h14"/><rect x="2" y="17" width="9" height="4" rx="1.5"/><rect x="13" y="17" width="9" height="4" rx="1.5"/> }
+                        }
+                      </svg>
+                    </button>
+                  }
+                </div>
+              }
             </div>
             <!-- config.json "presetSearchesLayout": buttons (default), cards, groups, expand -->
             @switch (presetLayout) {

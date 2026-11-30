@@ -94,9 +94,15 @@ name, then one line per filter, then its fields.
 | `"expand"` | a row of group buttons; the group clicked opens in place, on a row of its own, with its buttons inside |
 
 The groups are in the order of their first button, the buttons without a group in a last one, **Other searches**. The
-groups are amber (the `--ds-fn` color of the theme), the buttons as above; a group holding the button whose filters are
+groups have a color of their own in each theme (`--ds-group` in `styles.scss`, a hue beside the accent of the
+theme), the buttons as above; a group holding the button whose filters are
 in the form shows it (a dot, or the green border of the card). In the layouts with groups the label of a button too long
 for it is cut: the tooltip has it in full.
+
+A user logged in can choose the layout with the four icons at the right of **Ready searches**: the choice is remembered
+in that browser (`localStorage`, `qe.presetSearchesLayout`) and applies only while logged in; `presetSearchesLayout` stays
+the default (choosing it again forgets the choice, so a later change of `config.json` applies again). Without a login
+the icons are not shown and the layout is the one of `config.json`.
 
 ## Login modes
 

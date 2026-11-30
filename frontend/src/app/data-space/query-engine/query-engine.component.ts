@@ -263,9 +263,16 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
   // Advanced search: the ready searches of config.json ("presetSearches"), shown as buttons above the filters, by group
   // in the layouts but "buttons" (config.json "presetSearchesLayout"); openGroup: the group opened (groups / expand)
   presetSearches: PresetSearch[] = [];
-  presetLayout: PresetLayout = 'buttons';
   presetGroups: PresetGroup[] = [];
   openGroup: number | null = null;
+  readonly presetLayouts = PRESET_LAYOUTS;
+  // the layout of config.json, and the one chosen by the user (logged in only, remembered in this browser)
+  private configPresetLayout: PresetLayout = 'buttons';
+  private presetLayoutChoice: PresetLayout | null = QueryEngineComponent.readPresetLayoutChoice();
+  static readonly PRESET_LAYOUT_STORAGE_KEY = 'qe.presetSearchesLayout';
+  // someone logged in: the layout switch is shown, and the layout chosen applies
+  loggedIn = false;
+  private authenticatedSub?: Subscription;
 
   // Simple search: what the configuration leaves out (shown under the search field) - see QueryWarning.
   simpleSearchLimits: QueryWarning[] = [];
@@ -287,7 +294,7 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
     this.authEnabled = !!this.configService.getSettings('enableAuthentication', false);
     this.presetSearches = QueryEngineComponent.readPresetSearches(this.configService.getSettings('presetSearches', []));
     const layout = this.configService.getSettings('presetSearchesLayout', 'buttons');
-    this.presetLayout = PRESET_LAYOUTS.includes(layout) ? layout : 'buttons';
+    this.configPresetLayout = PRESET_LAYOUTS.includes(layout) ? layout : 'buttons';
     this.presetGroups = QueryEngineComponent.groupPresets(this.presetSearches);
     this.form = new UntypedFormGroup({
       mode: new UntypedFormControl(this.modes[1])
@@ -302,6 +309,10 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
   }
 
   async ngOnInit(): Promise<void> {
+    this.authenticatedSub = this.auth.authenticated$?.subscribe(loggedIn => {
+      if (loggedIn !== this.loggedIn) this.openGroup = null;
+      this.loggedIn = loggedIn;
+    });
     this.applyLinkFilters();
     this.getUser();
     this.loadQueryExamples();
@@ -444,6 +455,36 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
         ...(groupOf(preset?.group) ? { group: groupOf(preset.group) } : {}),
       }))
       .filter(preset => preset.label && preset.filters.length);
+  }
+
+  /** The layout of the ready searches: the one chosen by the user logged in, else the one of config.json. */
+  get presetLayout(): PresetLayout {
+    return this.loggedIn && this.presetLayoutChoice ? this.presetLayoutChoice : this.configPresetLayout;
+  }
+
+  /**
+   * The user logged in chooses the layout of the ready searches: remembered in this browser; the one of config.json
+   * is not remembered (the user follows it again, also when it changes).
+   */
+  setPresetLayout(layout: PresetLayout): void {
+    if (!this.loggedIn || !PRESET_LAYOUTS.includes(layout)) return;
+    this.presetLayoutChoice = layout === this.configPresetLayout ? null : layout;
+    this.openGroup = null;
+    try {
+      if (this.presetLayoutChoice) localStorage.setItem(QueryEngineComponent.PRESET_LAYOUT_STORAGE_KEY, layout);
+      else localStorage.removeItem(QueryEngineComponent.PRESET_LAYOUT_STORAGE_KEY);
+    } catch {
+      // not remembered - fine
+    }
+  }
+
+  private static readPresetLayoutChoice(): PresetLayout | null {
+    try {
+      const saved = localStorage.getItem(QueryEngineComponent.PRESET_LAYOUT_STORAGE_KEY) as PresetLayout | null;
+      return saved && PRESET_LAYOUTS.includes(saved) ? saved : null;
+    } catch {
+      return null;
+    }
   }
 
   /** The groups of the ready searches, in the order of their first search; those without a group last ("other"). */
@@ -1325,6 +1366,7 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
 
   ngOnDestroy(): void {
     this.queryWarningsSub?.unsubscribe();
+    this.authenticatedSub?.unsubscribe();
     clearTimeout(this.snippetCopiedTimer);
     this.pendingQuery?.unsubscribe();
     clearInterval(this.loadingTimer);

@@ -570,7 +570,7 @@ a.ds-external-link:hover .ds-external-link__icon {
 }
 
 // The layouts of the ready searches by group (config.json "presetSearchesLayout"): the buttons all of the same size
-// (the full label in the tooltip), the groups in the amber of the theme (--ds-fn), the searches as above.
+// (the full label in the tooltip), the groups in the --ds-group color of the theme (styles.scss: a hue beside its accent), the searches as above.
 .ds-preset--fixed {
   width: 100%;
   max-width: none;
@@ -583,8 +583,8 @@ a.ds-external-link:hover .ds-external-link__icon {
   min-width: 20px;
   padding: 1px 6px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ds-fn) 14%, transparent);
-  color: var(--ds-fn);
+  background: color-mix(in srgb, var(--ds-group, var(--ds-fn)) 12%, transparent);
+  color: var(--ds-group, var(--ds-fn));
   font-size: calc(11px * var(--ds-font-scale));
   font-weight: 600;
   text-align: center;
@@ -604,7 +604,7 @@ a.ds-external-link:hover .ds-external-link__icon {
   min-width: 0;
   padding: 10px;
   border: 1px solid var(--ds-border);
-  border-top: 3px solid color-mix(in srgb, var(--ds-fn) 55%, transparent);
+  border-top: 3px solid color-mix(in srgb, var(--ds-group, var(--ds-fn)) 55%, transparent);
   border-radius: 10px;
   background: var(--ds-bg-elevated);
 }
@@ -619,7 +619,7 @@ a.ds-external-link:hover .ds-external-link__icon {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  color: var(--ds-fn);
+  color: var(--ds-group, var(--ds-fn));
   font-size: calc(13px * var(--ds-font-scale));
   font-weight: 600;
 }
@@ -654,10 +654,10 @@ a.ds-external-link:hover .ds-external-link__icon {
   max-width: 280px;
   height: 34px;
   padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--ds-fn) 40%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ds-group, var(--ds-fn)) 40%, transparent);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--ds-fn) 8%, var(--ds-bg-elevated));
-  color: var(--ds-fn);
+  background: color-mix(in srgb, var(--ds-group, var(--ds-fn)) 8%, var(--ds-bg-elevated));
+  color: var(--ds-group, var(--ds-fn));
   font-family: inherit;
   font-size: calc(13px * var(--ds-font-scale));
   font-weight: 600;
@@ -666,7 +666,7 @@ a.ds-external-link:hover .ds-external-link__icon {
 }
 
 .ds-preset-group:hover {
-  border-color: color-mix(in srgb, var(--ds-fn) 65%, transparent);
+  border-color: color-mix(in srgb, var(--ds-group, var(--ds-fn)) 65%, transparent);
 }
 
 .ds-preset-group:focus {
@@ -674,13 +674,13 @@ a.ds-external-link:hover .ds-external-link__icon {
 }
 
 .ds-preset-group:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--ds-fn) 60%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--ds-group, var(--ds-fn)) 60%, transparent);
   outline-offset: 1px;
 }
 
 .ds-preset-group--open {
-  background: color-mix(in srgb, var(--ds-fn) 18%, var(--ds-bg-elevated));
-  border-color: var(--ds-fn);
+  background: color-mix(in srgb, var(--ds-group, var(--ds-fn)) 12%, var(--ds-bg-elevated));
+  border-color: var(--ds-group, var(--ds-fn));
 }
 
 // a group with the search in the form: a dot of the accent
@@ -712,7 +712,7 @@ a.ds-external-link:hover .ds-external-link__icon {
 .ds-preset-grid--below {
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px dashed color-mix(in srgb, var(--ds-fn) 40%, transparent);
+  border-top: 1px dashed color-mix(in srgb, var(--ds-group, var(--ds-fn)) 40%, transparent);
 }
 
 // expand: the group opened in place, on a row of its own, its searches inside
@@ -723,13 +723,57 @@ a.ds-external-link:hover .ds-external-link__icon {
   gap: 10px;
   flex-basis: 100%;
   padding: 10px;
-  border: 1px solid color-mix(in srgb, var(--ds-fn) 45%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ds-group, var(--ds-fn)) 45%, transparent);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--ds-fn) 5%, transparent);
+  background: color-mix(in srgb, var(--ds-group, var(--ds-fn)) 5%, transparent);
 
   .ds-preset-grid {
     width: 100%;
   }
+}
+
+// the layout switch of the ready searches (logged in only), at the right of their title
+.ds-layout-switch {
+  display: inline-flex;
+  margin-left: auto;
+  padding: 2px;
+  border: 1px solid var(--ds-border);
+  border-radius: 8px;
+  background: var(--ds-bg-elevated);
+}
+
+.ds-layout-switch__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ds-text-faint);
+  cursor: pointer;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+.ds-layout-switch__button:hover {
+  color: var(--ds-text);
+}
+
+.ds-layout-switch__button:focus {
+  outline: none;
+}
+
+.ds-layout-switch__button:focus-visible {
+  outline: 2px solid var(--ds-accent-border);
+  outline-offset: 1px;
+}
+
+.ds-layout-switch__button--active,
+.ds-layout-switch__button--active:hover {
+  background: var(--ds-accent-soft);
+  color: var(--ds-accent);
 }
 
 // the level to unwrap, next to the unwrap pills; the paths of the result fields
