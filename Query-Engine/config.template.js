@@ -98,6 +98,10 @@ module.exports = {
     graphQLMaxLimit: 1000,    // GraphQL sources: highest accepted limit
     advancedSearchMaxResults: 1000, // Advanced search: highest page size, and results without page
     suggestionsMaxResults: 500,     // keys / values / entries suggestions: highest page size, and results without page
+    // Advanced search ?extract=b.c: the fields of the top of the document copied into onTopLevel of each result (the
+    // dates of the request of an incremental API are added to them). Default:
+    // ["source", "sourceId", "fromUrl", "name", "datePolled"]
+    // onTopLevelFields: ["source", "sourceId", "fromUrl", "name", "datePolled"],
     // Collections searched by the requests without `collections` (clients older than the collections): Advanced
     // search, keys / values / entries suggestions, GraphQL sources. Default: what the old `sources` collection held,
     // no datapoints. Ids: api, orion, minio. The Simple search does not read these collections.

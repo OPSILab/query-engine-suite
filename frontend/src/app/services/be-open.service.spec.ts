@@ -323,13 +323,13 @@ describe('buildQueryRequest: unwrap', () => {
       .toEqual({ format: 'JSON' });
   });
 
-  it('extract: the paths comma-separated in the query string, with or without unwrap', () => {
+  it('result fields: select / extract / narrow with the paths comma-separated, with or without unwrap', () => {
     const { api } = service();
-    expect(api.buildQueryRequest('Advanced search', '', { city: 'Rome' }, '', 'public', 'JSON', undefined, undefined, { unwrap: false, extract: ['b.c', 'b.e'] })!.params)
-      .toEqual({ format: 'JSON', extract: 'b.c,b.e' });
-    expect(api.buildQueryRequest('Advanced search', '', { city: 'Rome' }, '', 'public', 'JSON', undefined, undefined, { unwrap: true, path: 'data', extract: ['b.c'] })!.params)
+    const params = (unwrap: any) => api.buildQueryRequest('Advanced search', '', { city: 'Rome' }, '', 'public', 'JSON', undefined, undefined, unwrap)!.params;
+    expect(params({ unwrap: false, fields: { mode: 'select', paths: ['b.c', 'b.e'] } })).toEqual({ format: 'JSON', select: 'b.c,b.e' });
+    expect(params({ unwrap: false, fields: { mode: 'narrow', paths: ['b.c'] } })).toEqual({ format: 'JSON', narrow: 'b.c' });
+    expect(params({ unwrap: true, path: 'data', fields: { mode: 'extract', paths: ['b.c'] } }))
       .toEqual({ format: 'JSON', unwrap: 'true', unwrapPath: 'data', extract: 'b.c' });
-    expect(api.buildQueryRequest('Advanced search', '', { city: 'Rome' }, '', 'public', 'JSON', undefined, undefined, { unwrap: false, extract: [] })!.params)
-      .toEqual({ format: 'JSON' });
+    expect(params({ unwrap: false, fields: { mode: 'select', paths: [] } })).toEqual({ format: 'JSON' });
   });
 });

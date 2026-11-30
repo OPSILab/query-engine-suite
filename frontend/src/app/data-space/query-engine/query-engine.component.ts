@@ -3,7 +3,7 @@ import { Observable, Subscription, defer, finalize, firstValueFrom, take } from 
 import { ToastService, ToastStatus } from '../../services/toast.service';
 
 import { MODE_NOTICES, NoticesService, SiteNotice } from '../../services/notices.service';
-import { BeopenAPIService, UnwrapOptions, CollectionInfo, QueryWarning, ResultsPage, SuggestionsPage } from '../../services/be-open.service';
+import { BeopenAPIService, UnwrapOptions, ResultFieldsMode, CollectionInfo, QueryWarning, ResultsPage, SuggestionsPage } from '../../services/be-open.service';
 import { BucketObject } from '../../model/BucketObject';
 import { TranslateService } from '@ngx-translate/core';
 import { UntypedFormGroup, UntypedFormControl } from '@angular/forms';
@@ -122,23 +122,30 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
   unwrapOnlyArrayOfObjects = false;
   // the level to unwrap (dotted path, e.g. data or data.items); empty: the top of the documents
   unwrapPath = '';
-  // the fields to extract, comma-separated dotted paths (b.c, b.e): only them at their level (see UnwrapOptions)
-  extractPaths = '';
+  // the fields of the results (see ResultFields): select / extract / narrow, and comma-separated dotted paths (b.c, b.e)
+  readonly fieldsModes: ResultFieldsMode[] = ['select', 'extract', 'narrow'];
+  fieldsMode: ResultFieldsMode = 'select';
+  fieldsPaths = '';
 
-  /** The paths of extractPaths, trimmed, without the empty ones. */
-  get extractList(): string[] {
-    return this.extractPaths.split(',').map(path => path.trim()).filter(path => path);
+  /** The paths of fieldsPaths, trimmed, without the empty ones. */
+  get fieldsList(): string[] {
+    return this.fieldsPaths.split(',').map(path => path.trim()).filter(path => path);
+  }
+
+  setFieldsMode(mode: ResultFieldsMode): void {
+    this.fieldsMode = mode;
+    this.refreshSnippet();
   }
 
   /** The unwrap / extract options of a request (Advanced search only). */
   get unwrapOptions(): UnwrapOptions | undefined {
-    const extract = this.extractList;
-    if (this.mode !== "Advanced search" || (!this.unwrap && !extract.length)) return undefined;
+    const paths = this.fieldsList;
+    if (this.mode !== "Advanced search" || (!this.unwrap && !paths.length)) return undefined;
     const path = this.unwrapPath.trim();
     const unwrap: UnwrapOptions = this.unwrap
       ? { unwrap: true, onlyArrayOfObjects: this.unwrapOnlyArrayOfObjects, ...(path ? { path } : {}) }
       : { unwrap: false };
-    return extract.length ? { ...unwrap, extract } : unwrap;
+    return paths.length ? { ...unwrap, fields: { mode: this.fieldsMode, paths } } : unwrap;
   }
 
   /**
@@ -153,6 +160,13 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
     }
     const prefix = '../'.repeat(depth);
     return { prefix, name: String(obj[prefix + 'name'] ?? obj[prefix + '_id'] ?? '?') };
+  }
+
+  /** An extracted result (?extract): its document (name, sourceId or source of onTopLevel), the array, the path. */
+  static extractedName(obj: any): string {
+    const top = obj.onTopLevel ?? {};
+    const doc = String(top.name ?? top.sourceId ?? top.source ?? '?');
+    return [doc, ...(typeof obj.unWrappedFrom === 'string' ? [obj.unWrappedFrom] : []), obj.extractedFrom].join(' › ');
   }
 
   /** The `record` of a MinIO file: its metadata (it has bucketName), not data. */
@@ -824,11 +838,15 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
           // is the whole item, same as before. `record` itself is only
           // shown when the item carries nothing else. It's the only place
           // some results (non-file Mongo documents) show up at all.
+          // an extracted result (?extract): its value as it is, named after its document (onTopLevel) and the path
+          const extracted = typeof obj.extractedFrom === 'string';
           const rawData = obj.raw !== undefined
             ? obj.raw
-            : (Object.keys(ownData).length ? ownData.json || ownData.csv || ownData : record);
+            : extracted ? ownData : (Object.keys(ownData).length ? ownData.json || ownData.csv || ownData : record);
           // an unwrapped result: named after its document and the array it comes from
-          const name = unwrapped
+          const name = extracted
+            ? QueryEngineComponent.extractedName(obj)
+            : unwrapped
             ? `${unwrapped.name} › ${obj.unWrappedFrom}`
             : record._id || obj.name || record.name || "?";
           this.extractedElements.push({ name, element: rawData, collection });

@@ -912,31 +912,46 @@ describe('unwrap (Advanced search)', () => {
     expect(comp.unwrapOptions).toEqual({ unwrap: true, onlyArrayOfObjects: false, path: 'data.items' });
   });
 
-  it('extract: the paths (trimmed, comma-separated) sent with or without unwrap, "Load more results" included', async () => {
+  it('result fields: the mode and the paths (trimmed, comma-separated) sent with or without unwrap, "Load more results" included', async () => {
     const { comp, http } = create({ backend: { query: (_f, body) => ({ results: [], hasMore: body.page.skip === 0, next: { api: 50 } }) } });
     comp.lines = [{ key: 'city', value: 'Rome', type: 'String' }];
-    comp.extractPaths = ' b.c , ,b.e ';
-    expect(comp.unwrapOptions).toEqual({ unwrap: false, extract: ['b.c', 'b.e'] });
+    comp.fieldsPaths = ' b.c , ,b.e ';
+    expect(comp.unwrapOptions).toEqual({ unwrap: false, fields: { mode: 'select', paths: ['b.c', 'b.e'] } });
     comp.minioQuery(false);
     await flush();
     comp.toggleUnwrap();
-    expect(comp.unwrapOptions).toEqual({ unwrap: true, onlyArrayOfObjects: false, extract: ['b.c', 'b.e'] });
+    comp.setFieldsMode('narrow');
+    expect(comp.unwrapOptions).toEqual({ unwrap: true, onlyArrayOfObjects: false, fields: { mode: 'narrow', paths: ['b.c', 'b.e'] } });
     comp.minioQuery(false);
     await flush();
-    comp.extractPaths = '';
+    comp.fieldsPaths = '';
     comp.loadMoreResults(); // the next page of the query on screen: with its options
     await flush();
     comp.minioQuery(false);
     await flush();
     const sent = http.requests.filter(r => r.method === 'POST' && r.url.endsWith('/api/query'))
-      .map(r => [r.options.params.get('unwrap'), r.options.params.get('extract')]);
-    expect(sent).toEqual([[null, 'b.c,b.e'], ['true', 'b.c,b.e'], ['true', 'b.c,b.e'], ['true', null]]);
+      .map(r => [r.options.params.get('unwrap'), r.options.params.get('select'), r.options.params.get('narrow')]);
+    expect(sent).toEqual([[null, 'b.c,b.e', null], ['true', null, 'b.c,b.e'], ['true', null, 'b.c,b.e'], ['true', null, null]]);
     comp.snippetLang = 'curl';
-    comp.extractPaths = 'b.c';
+    comp.setFieldsMode('extract');
+    comp.fieldsPaths = 'b.c';
     comp.refreshSnippet();
     expect(comp.snippetCode).toContain('extract=b.c');
     comp.setMode('Query SQL');
     expect(comp.unwrapOptions).toBeUndefined();
+  });
+
+  it('an extracted result: its value as it is, named after its document (onTopLevel), the array and the path', async () => {
+    const { comp } = create({ backend: { query: () => [
+      { value: [1, 2, 3], extractedFrom: 'b.c', onTopLevel: { source: 'https://api/x', datePolled: '2026-11-30' }, _collection: 'api' },
+      { json: [1], extractedFrom: 'b', onTopLevel: { name: 'f.json' }, unWrappedFrom: 'json', _collection: 'minio' },
+      { value: 1, extractedFrom: 'b.c', onTopLevel: {} },
+    ] } });
+    comp.lines = [{ key: 'city', value: 'Rome', type: 'String' }];
+    comp.minioQuery(false);
+    await flush();
+    expect(comp.extractedElements.map(e => e.name)).toEqual(['https://api/x › b.c', 'f.json › json › b', '? › b.c']);
+    expect(comp.extractedElements[1].element).toEqual({ json: [1], extractedFrom: 'b', onTopLevel: { name: 'f.json' }, unWrappedFrom: 'json' });
   });
 
   it('a result unwrapped at a deeper level: named after the top of its document, its MinIO metadata left out', async () => {

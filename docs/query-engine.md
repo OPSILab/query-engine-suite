@@ -15,7 +15,7 @@ Source-Connector. Every endpoint is under `/api` (`basePath` in the configuratio
 | Kind | Searches | Request |
 |---|---|---|
 | **Simple search** | A word or value anywhere: MinIO files, and live the APIs of `apiConnectorConfig.apiUrls` (their [hidden fields](source-connector.html#hidden-fields-personal-data) as pseudonyms, with `hideFieldsSecret`) and (if enabled) Orion, as `simpleSearchOptions` says | `GET /api/query?value=…` with header `isRawQuery: yes` |
-| **Advanced search** | Key / value filters (text, date range, or just a key: the field exists) on the MongoDB collections, optionally unwrapping arrays and extracting fields | `POST /api/query?<key>=<value>…` with `{ mongoQuery, page, collections }` in the body |
+| **Advanced search** | Key / value filters (text, date range, or just a key: the field exists) on the MongoDB collections, optionally unwrapping arrays and choosing the fields of the results | `POST /api/query?<key>=<value>…` with `{ mongoQuery, page, collections }` in the body |
 | **SQL** | The PostgreSQL tables (only the collections with `toPostgres`) | `POST /api/query` with `{ query }` |
 | **GraphQL** | The Orion datapoints (`datapoints` query, cached) and the sources | `POST /graphql` |
 
@@ -29,27 +29,35 @@ whatever its value. The frontend sends `{ "$exists": true }` for the key (as tex
 Query-Engine), with the file type as for the other filters: a top-level field, a field of the JSON or CSV rows, a
 property of a GeoJSON feature. `{ "$exists": false }` (the field is missing) is accepted by the API too.
 
-### Extract
+### Fields of the results: select, extract, narrow
 
-`?extract=b.c` in the Advanced search (the **Extract** field of the frontend) keeps, of the object holding the selected
-field, only that field: its siblings at the same level are left out, every other level stays as it is.
+Three options of the Advanced search (the **Fields of the results** row of the frontend), one per request, with dotted
+paths of fields. With `[{ a: 1, source: "https://api/x", b: { c: [1, 2, 3], d: 3 } }]` and the path `b.c`:
 
-```text
-[{ a: 1, b: { c: [1, 2, 3], d: 3 } }, { a: 2, b: { c: [3, 2, 1], d: 6 } }]   extract=b.c
-[{ a: 1, b: { c: [1, 2, 3] } },       { a: 2, b: { c: [3, 2, 1] } }]
-```
+| Option | Result | |
+|---|---|---|
+| `?select=b.c` | `{ b: { c: [1, 2, 3] } }` | only those fields, with their structure (as a MongoDB projection; `_id` stays) |
+| `?extract=b.c` | `{ value: [1, 2, 3], extractedFrom: "b.c", onTopLevel: { source: "https://api/x" } }` | the value of one field, with the important fields of its document |
+| `?narrow=b.c` | `{ a: 1, source: "https://api/x", b: { c: [1, 2, 3] } }` | only the selected field at its own level, every other level as it is |
 
-- Several paths, comma-separated (`?extract=b.c,b.e`, or `extract` repeated): at each level the fields of all the
-  paths ending there are kept (`b: { c, e }`). A path may go on below another one (`b,b.c`: only `b`, with only `c`).
-- An array along the path: each element. A JSON file is a document with its rows in `json`: `json.b.c` keeps `b.c` in
-  every row. With **unwrap** the paths are those of the unwrapped results (`b.c` of the rows, `properties.village` of
-  the features unwrapped from a GeoJSON).
-- An object on the path without the selected field: its other fields are left out all the same (`b: {}`). A result
-  without the object leading to the field (no `b`, or `b` not an object): as it is.
-- The fields the Query-Engine adds to a result (`_collection`, `unWrappedFrom`) always stay (with a path of one field,
-  e.g. `extract=b`, the rest of the result is left out, `../<field>` of unwrap included).
-- Only the fields change: the results, the pages and the limits are the same as without it. It is not a filter: to
-  get only the results that have the field, add an Exists filter on it. A bad path (`b..c`): 400.
+- `select` and `narrow`: several paths, comma-separated (`b.c,b.e`) or the option repeated. `extract`: one path.
+- They work on the results as returned: after **unwrap**, the paths are those of the unwrapped results (`b.c` of the
+  rows, not `json.b.c`). A JSON file is a document with its rows in `json`.
+- An array along the path: `select` keeps each of its objects with only the path (the other elements left out),
+  `narrow` narrows each element, `extract` gives the list of the values (as MongoDB reads a path: one result per
+  document; one result per row: unwrap the array, then extract on the rows).
+- `extract`: an object gives its fields (instead of `value`); a result without the field is left out. `onTopLevel`:
+  the fields of `queryOptions.onTopLevelFields` at the top of the document (default `source`, `sourceId`, `fromUrl`,
+  `name`, `datePolled`) and, for the records of an incremental API (`apiConnectorConfig.apiUrls`, found by `source`),
+  the dates of the request that returned them (`incrementalParams.startDateParam` / `endDateParam`, which the
+  Source-Connector adds to the records). After unwrap: the fields of the document (the `../` fields of the row).
+- `narrow`: several paths ending at one level keep all their fields (`b: { c, e }`); an object on the path without the
+  selected field loses its other fields all the same (`b: {}`); a result without the object leading to the field
+  stays as it is.
+- The fields the Query-Engine adds (`_collection`, `unWrappedFrom`) always stay. The pages and the limits are those of
+  the documents (or of the unwrapped rows): `extract` can give fewer results than the page size. These options are
+  not filters: to get only the results that have a field, add an Exists filter. A bad path (`b..c`) or two options in
+  one request: 400.
 
 Implementation: `api/services/extract.js`.
 

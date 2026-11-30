@@ -48,7 +48,7 @@ export const ADVANCED_SEARCH_PAGE_SIZE = 50;
  * Advanced search: the arrays of the results unwrapped by the Query-Engine (?unwrap=true): one result per element,
  * with unWrappedFrom (the array) and the other fields of the document as "../<field>". onlyArrayOfObjects
  * (?unwrapOnlyArrayOfObjects=true): only the arrays of objects, the arrays of values stay fields.
- * extract (?extract=b.c,b.e, with or without unwrap): only those fields at their level, see below.
+ * fields (?select / ?extract / ?narrow, with or without unwrap): the fields of the results, see ResultFields.
  */
 export interface UnwrapOptions {
   unwrap: boolean;
@@ -58,12 +58,22 @@ export interface UnwrapOptions {
    * array (only that one). The context is relative: "../" the object holding the arrays, "../../" the one above...
    */
   path?: string;
-  /**
-   * ?extract: dotted paths of fields (b.c). Of the object holding each one only the selected fields are kept, its
-   * other fields (b.d) are left out; the other levels stay as they are (a). Through the arrays (json.b.c: each row);
-   * after unwrap, the paths of the unwrapped results. Sent with unwrap off too (unwrap: false).
-   */
-  extract?: string[];
+  /** The fields of the results (Query-Engine services/extract.js), sent with unwrap off too (unwrap: false). */
+  fields?: ResultFields;
+}
+
+/**
+ * Advanced search: the fields of the results, dotted paths (b.c), after unwrap (the paths of the unwrapped results).
+ * Of { a: 1, b: { c: [1, 2, 3], d: 3 } } with b.c:
+ *  - select (?select=b.c,b.e): only those fields, with their structure: { b: { c: [1, 2, 3] } } (and _id)
+ *  - extract (?extract=b.c, one path): the value - { value: [1, 2, 3] }, or the fields of an object -, with
+ *    extractedFrom (the path) and onTopLevel (the important fields of the document: source, datePolled...)
+ *  - narrow (?narrow=b.c,b.e): only the selected fields at their level: { a: 1, b: { c: [1, 2, 3] } }
+ */
+export type ResultFieldsMode = 'select' | 'extract' | 'narrow';
+export interface ResultFields {
+  mode: ResultFieldsMode;
+  paths: string[];
 }
 
 export interface ResultsPage {
@@ -271,7 +281,7 @@ export class BeopenAPIService {
    * collections: the collections searched by Advanced / Simple search (undefined: all of them).
    * unwrap: Advanced search only, options in the query string. The filters go in the body only (mongoQuery): the
    * Query-Engine reads them there (it also merges those of the query string, for older clients); the query string
-   * carries the file type (format) and the unwrap / extract options, which it reads only there.
+   * carries the file type (format) and the unwrap / fields options, which it reads only there.
    */
   public buildQueryRequest(
     mode: string,
@@ -294,7 +304,7 @@ export class BeopenAPIService {
           if (unwrap.onlyArrayOfObjects) params["unwrapOnlyArrayOfObjects"] = "true";
           if (unwrap.path) params["unwrapPath"] = unwrap.path;
         }
-        if (unwrap?.extract?.length) params["extract"] = unwrap.extract.join(",");
+        if (unwrap?.fields?.paths.length) params[unwrap.fields.mode] = unwrap.fields.paths.join(",");
         return { method: "POST", url, params, headers: { visibility }, body: { mongoQuery, ...(page ? { page } : {}), ...(collections ? { collections } : {}) } };
       }
       case "Query SQL":
