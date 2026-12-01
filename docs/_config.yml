@@ -1,0 +1,10 @@
+title: Query Engine Suite
+description: Distributed query system over heterogeneous data sources
+theme: minima
+
+markdown: kramdown
+kramdown:
+  input: GFM
+
+# Mermaid diagrams are drawn in the browser by _layouts/default.html: no plugin needed (jekyll-mermaid is not
+# among the plugins GitHub Pages runs, and a local build would need the gem)

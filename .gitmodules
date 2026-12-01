@@ -1,0 +1,12 @@
+[submodule "Query-Engine"]
+	path = Query-Engine
+	url = ../query-engine.git
+	branch = subModule
+[submodule "Source-Connector"]
+	path = Source-Connector
+	url = ../source-connector.git
+	branch = subModule
+[submodule "frontend"]
+	path = frontend
+	url = ../query-engine-suite-frontend.git
+	branch = subModule
