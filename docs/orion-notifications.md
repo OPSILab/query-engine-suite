@@ -106,7 +106,39 @@ New entities whose attributes match `orion.skippingParams` are not synchronised;
 updated (to stop them, delete them from the entities collection). A value is the exact text of the attribute, or a
 pattern, `"regex:<pattern>"` or a RegExp in `config.js`: `accessUrl: ["regex:/sdmx/2\\.1/dataflow/"]` skips every
 Eurostat metadata url (`…/dataflow/ESTAT/<dataset>?…`), also of the datasets added later. An invalid pattern never
-matches (a warning in the log).
+matches (a warning in the log). With `orion.idra.enabled` patterns are not needed: see
+[one distribution per dataset](#one-distribution-per-dataset-idra).
+
+## One distribution per dataset (Idra)
+
+Only distributions in XML are synchronised (`format` of the entity; the others are skipped). A Eurostat dataset has
+two of them, the data (`…/data/<dataset>?format=sdmx_2.1_structured…`) and its metadata
+(`…/dataflow/ESTAT/<dataset>?…`), and an Orion entity does not say which dataset it belongs to. Without Idra the
+metadata is kept out by `orion.skippingParams`.
+
+With `orion.idra.enabled` the Source-Connector asks Idra, the catalogue that puts the distributions in Orion
+(`utils/idraCatalog.js`), which dataset a new distribution belongs to. It reads the whole catalogue
+(`GET <baseUrl>/client/cataloguesInfo` for the nodes, then `POST <baseUrl>/client/search` page by page) and links every
+distribution to its dataset by url (`downloadURL` / `accessURL`): the id of an Orion entity is not the id of the
+distribution in Idra. The dataset is its `identifier` (the same dataset harvested in two nodes is one).
+
+The rule: **the first distribution of a dataset mapped successfully is the one kept**.
+
+| The distribution | What happens |
+| --- | --- |
+| already stored (found by id or by url) | as without Idra: updated when `byteSize`, `checksum` or `modifiedDate` change |
+| new, and another distribution of its dataset is stored | skipped (`…: the dataset <id> is synchronized through <url> (Idra), skipping...`) |
+| new, no distribution of its dataset stored yet (the first time) | mapped as without Idra; stored only if the mapping gave datapoints |
+| new, Idra cannot tell (unreachable, the url unknown) | the behaviour without Idra, `orion.skippingParams` included |
+
+The first time a dataset arrives, its metadata may be tried before the data (if it comes first): the mapping gives
+no datapoints, so it is not stored (`…: no datapoints, not stored (orion.idra.enabled)`) and is tried again only until
+the data is stored; from then on it is skipped without being downloaded. So with Idra `orion.skippingParams` can stay
+empty; kept, it still avoids that first attempt and protects when Idra cannot tell.
+
+The catalogue is kept for `orion.idra.cacheTtl`; an url not found makes it read again (at most every
+`orion.idra.retryAfter`: Idra creates the Orion entities right after harvesting). `orion.idra.enabled: false` (the
+default): nothing is asked to Idra, the behaviour is the one before (a mapping without datapoints is stored too).
 
 ## Emptying the entities
 

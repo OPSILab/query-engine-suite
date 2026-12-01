@@ -65,6 +65,11 @@ On the same machine, give each its own: `sourceConnectorPort` and `queryEnginePo
 | `orion.checkSubscriptionInterval` | `0` | ms between [recovery checks](orion-notifications.html#recovery-check-lost-notifications); `0`: only at startup |
 | `orion.datapointsNotIndexed` | `["value"]` | datapoint fields whose values are not suggested; after a change rebuild `entries` for `orion` |
 | `orion.skippingParams` | | new Orion distributions not synchronised when an attribute matches one of these values: the exact text, `"regex:<pattern>"` or a RegExp (e.g. `accessUrl: ["regex:/sdmx/2\\.1/dataflow/"]`: every Eurostat metadata url) |
+| `orion.idra.enabled` | `false` | ask Idra the dataset of each new distribution: [one distribution per dataset](orion-notifications.html#one-distribution-per-dataset-idra), the first mapped successfully, the others skipped without `orion.skippingParams`; `false`: the behaviour without Idra |
+| `orion.idra.baseUrl` | | the API of Idra up to `/api/v1` (e.g. `https://<host>/Idra/api/v1`) |
+| `orion.idra.headers` | `{}` | headers sent to Idra (e.g. `{ Authorization: "Bearer ..." }` if it asks for a token) |
+| `orion.idra.cacheTtl`, `retryAfter` | `3600000`, `60000` | ms the catalogue is kept; at most one read in `retryAfter` for an url not found or after a failure |
+| `orion.idra.timeout`, `pageSize`, `language` | `30000`, `100`, `"en"` | of each request to Idra; datasets per page of the search; language of the search |
 | `statusLog.enabled`, `successes`, `successRetentionDays`, `maxDataSize` | `true`, `true`, `30`, `10000` | [recording of the requests](status-log.html#recording-source-connector) |
 | `apiConnectorConfig.apiUrls` | | the polled APIs, [incremental](incremental-apis.html) or not |
 | `apiConnectorConfig.pollInterval` | 1 day | ms between polls |

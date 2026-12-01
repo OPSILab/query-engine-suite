@@ -1,0 +1,90 @@
+# The withSubModules branch of the suite, made again from master after every change: Query-Engine, Source-Connector and
+# frontend as submodules (instead of subtrees) pointing to the master of their repo, which is also pushed there as the
+# subModule branch (.gitmodules: branch = subModule). Generated, one way (master -> withSubModules): never commit on it.
+# .github/workflows is left out of withSubModules: no workflow (sync, tests) runs on it, and the push with GITHUB_TOKEN
+# is allowed (it may not create or change workflow files).
+# The three repos are reached with their deploy keys (QUERY_ENGINE_KEY, SOURCE_CONNECTOR_KEY, FRONTEND_KEY), the suite
+# with GITHUB_TOKEN.
+# Runs at every push on master and after every sync of a subtree; the branch is made only when the master of the three
+# repos is aligned with master of the suite (same tree as its folder), otherwise at the next sync.
+name: Build withSubModules
+
+on:
+  push:
+    branches: [master]
+  workflow_run:
+    workflows: ["Sync Query Engine", "Sync Source Connector", "Sync Frontend"]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: build-with-submodules
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the suite
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Build withSubModules (and subModule in the three repos)
+        env:
+          # the deploy keys (with write access) of the three repos, the same as the sync workflows
+          KEY_QUERY_ENGINE: ${{ secrets.QUERY_ENGINE_KEY }}
+          KEY_SOURCE_CONNECTOR: ${{ secrets.SOURCE_CONNECTOR_KEY }}
+          KEY_FRONTEND: ${{ secrets.FRONTEND_KEY }}
+          BASE: git@github.com:OPSILab
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          declare -A REPO=([Query-Engine]=query-engine [Source-Connector]=source-connector [frontend]=query-engine-suite-frontend)
+          declare -A KEY=([Query-Engine]="$KEY_QUERY_ENGINE" [Source-Connector]="$KEY_SOURCE_CONNECTOR" [frontend]="$KEY_FRONTEND")
+          # one deploy key per repo: each git call towards a repo uses only its key
+          mkdir -p -m 700 "$RUNNER_TEMP/keys"
+          for dir in "${!KEY[@]}"; do
+            (umask 077 && printf '%s\n' "${KEY[$dir]}" > "$RUNNER_TEMP/keys/${REPO[$dir]}")
+          done
+          child() { # child <dir> <git arguments...>
+            local key="$RUNNER_TEMP/keys/${REPO[$1]}"; shift
+            GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" git "$@"
+          }
+          MASTER=$(git rev-parse origin/master)
+          export GIT_INDEX_FILE="$RUNNER_TEMP/withSubModules.index"
+          git read-tree "$MASTER"
+          # the workflows of the suite are not for this branch: its folders are submodules (and nothing runs on it)
+          git rm -r -q --cached --ignore-unmatch .github/workflows
+          : > "$RUNNER_TEMP/gitmodules"
+          declare -A SHA
+          for dir in Query-Engine Source-Connector frontend; do
+            child "$dir" fetch -q "$BASE/${REPO[$dir]}.git" master
+            SHA[$dir]=$(git rev-parse FETCH_HEAD)
+            if [ "$(git rev-parse "${SHA[$dir]}^{tree}")" != "$(git rev-parse "$MASTER:$dir")" ]; then
+              echo "::notice::$dir: master di ${REPO[$dir]} non ancora allineato a $MASTER (sync in corso o fallito): withSubModules non aggiornato"
+              exit 0
+            fi
+            git rm -r -q --cached "$dir"
+            git update-index --add --cacheinfo 160000,"${SHA[$dir]}","$dir"
+            printf '[submodule "%s"]\n\tpath = %s\n\turl = ../%s.git\n\tbranch = subModule\n' "$dir" "$dir" "${REPO[$dir]}" >> "$RUNNER_TEMP/gitmodules"
+          done
+          git update-index --add --cacheinfo 100644,"$(git hash-object -w "$RUNNER_TEMP/gitmodules")",.gitmodules
+          tree=$(git write-tree)
+          previous=$(git rev-parse -q --verify origin/withSubModules || true)
+          for dir in Query-Engine Source-Connector frontend; do
+            child "$dir" push -q -f "$BASE/${REPO[$dir]}.git" "${SHA[$dir]}:refs/heads/subModule"
+          done
+          if [ -n "$previous" ] && [ "$(git rev-parse "$previous^{tree}")" = "$tree" ]; then
+            echo "withSubModules già allineato a $MASTER"
+            exit 0
+          fi
+          commit=$(git commit-tree "$tree" ${previous:+-p "$previous"} -m "withSubModules da master $MASTER")
+          git push -q origin "$commit:refs/heads/withSubModules"
+          echo "withSubModules: $commit (master $MASTER)"
