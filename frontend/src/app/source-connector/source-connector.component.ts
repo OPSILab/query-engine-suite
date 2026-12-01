@@ -14,6 +14,9 @@ import {
  *    records before / after, outcome), kept by the Source-Connector.
  *  - The queue of the Orion notifications (GET /api/queue): how many, the one being processed (its datasets, since
  *    when), the others; read again every few seconds while it is not empty.
+ *  - The Orion entities already mapped (GET /api/entities: how many), emptied with the management password and a
+ *    confirmation (DELETE /api/entities): every entity mapped again at its next notification. Not while the queue
+ *    has notifications; hidden by an older Source-Connector without the endpoint (404).
  */
 @Component({
   selector: 'app-source-connector',
@@ -54,6 +57,15 @@ export class SourceConnectorComponent implements OnInit, OnDestroy {
   /** Waiting notifications listed (the others only counted). */
   static readonly WAITING_SHOWN = 10;
 
+  // the Orion entities (undefined: an older Source-Connector without GET /api/entities)
+  entities: { count: number; secretConfigured: boolean } | null | undefined = null;
+  entitiesError: string | null = null; // of the emptying
+  entitiesLoadError: string | null = null; // of the count
+  entitiesSecret = '';
+  entitiesConfirming = false;
+  entitiesDeleting = false;
+  entitiesDeleted: number | null = null;
+
   // log
   log: ResetLogEntry[] = [];
   logError: string | null = null;
@@ -78,7 +90,7 @@ export class SourceConnectorComponent implements OnInit, OnDestroy {
   /** The states of rebuild, reset and queue, and the log; again in a few seconds while something runs or waits. */
   async refresh(): Promise<void> {
     clearTimeout(this.timer);
-    await Promise.all([this.loadRebuild(), this.loadReset(), this.loadLog(), this.loadQueue()]);
+    await Promise.all([this.loadRebuild(), this.loadReset(), this.loadLog(), this.loadQueue(), this.loadEntities()]);
     if (this.rebuild?.running || this.reset?.running || (this.queue?.queue ?? 0) > 0)
       this.timer = setTimeout(() => this.refresh(), SourceConnectorComponent.POLL_MS);
   }
@@ -90,6 +102,55 @@ export class SourceConnectorComponent implements OnInit, OnDestroy {
     } catch (error) {
       this.queueError = SourceConnectorComponent.messageOf(error);
     }
+  }
+
+  private async loadEntities(): Promise<void> {
+    try {
+      this.entities = await this.api.getEntities();
+      this.entitiesLoadError = null;
+    } catch (error: any) {
+      if (error?.status === 404) this.entities = undefined; // an older Source-Connector: the card is not shown
+      else this.entitiesLoadError = SourceConnectorComponent.messageOf(error);
+    }
+  }
+
+  /** Notifications in the queue: the Source-Connector refuses to empty the entities (409). */
+  get queueBusy(): boolean {
+    return (this.queue?.queue ?? 0) > 0;
+  }
+
+  get canDeleteEntities(): boolean {
+    return !!this.entities?.secretConfigured && this.entities.count > 0 && !!this.entitiesSecret && !this.queueBusy && !this.entitiesDeleting;
+  }
+
+  /** First click: the confirmation (how many entities, what happens next). */
+  askDeleteEntities(): void {
+    if (this.canDeleteEntities) {
+      this.entitiesConfirming = true;
+      this.entitiesDeleted = null;
+      this.entitiesError = null;
+    }
+  }
+
+  async confirmDeleteEntities(): Promise<void> {
+    if (!this.canDeleteEntities) return;
+    this.entitiesDeleting = true;
+    this.entitiesError = null;
+    try {
+      const { deleted } = await this.api.deleteEntities(this.entitiesSecret);
+      this.entitiesDeleted = deleted;
+      this.entitiesSecret = '';
+      this.entitiesConfirming = false;
+    } catch (error) {
+      this.entitiesError = SourceConnectorComponent.messageOf(error);
+    } finally {
+      this.entitiesDeleting = false;
+    }
+    await this.refresh();
+  }
+
+  cancelDeleteEntities(): void {
+    this.entitiesConfirming = false;
   }
 
   get waitingShown() {

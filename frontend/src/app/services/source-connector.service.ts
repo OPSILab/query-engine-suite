@@ -221,6 +221,19 @@ export class SourceConnectorService {
       { headers: { 'X-Management-Secret': secret } }));
   }
 
+  /** How many Orion entities are stored (GET /api/entities; an older Source-Connector: 404). */
+  getEntities(): Promise<{ count: number; secretConfigured: boolean }> {
+    return firstValueFrom(this.http.get<any>(this.url('/entities'))).then(res => ({
+      count: Number.isInteger(res?.count) ? res.count : 0,
+      secretConfigured: res?.secretConfigured === true,
+    }));
+  }
+
+  /** Empties the Orion entities (every one mapped again at its next notification); the management password needed. */
+  deleteEntities(secret: string): Promise<{ deleted: number }> {
+    return firstValueFrom(this.http.delete<{ deleted: number }>(this.url('/entities'), { headers: { 'X-Management-Secret': secret } }));
+  }
+
   getResetLog(): Promise<{ items: ResetLogEntry[]; secretConfigured: boolean }> {
     return firstValueFrom(this.http.get<{ items: ResetLogEntry[]; secretConfigured: boolean }>(this.url('/incremental/reset/log')))
       .then(res => ({ items: Array.isArray(res?.items) ? res.items : [], secretConfigured: res?.secretConfigured === true }));

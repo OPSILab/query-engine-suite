@@ -9,6 +9,8 @@ function fakeApi(overrides: Record<string, any> = {}) {
     getResetStatus: async () => ({ running: false }),
     getResetLog: async () => ({ items: [], secretConfigured: true }),
     getQueue: async () => ({ queue: 0, processing: null, waiting: [] }),
+    getEntities: async () => ({ count: 5, secretConfigured: true }),
+    deleteEntities: async (secret: string) => { calls.push(['entities', secret]); return { deleted: 5 }; },
     incrementalApis: async () => [{ name: 'A', url: 'https://a', records: { mongo: 3 } }, { name: 'B', url: 'https://b', records: { mongo: 1, postgres: 1 } }],
     startRebuild: async (connector?: string) => { calls.push(['rebuild', connector]); return { started: true }; },
     startReset: async (names: string[], secret: string) => { calls.push(['reset', names, secret]); return { started: true, apis: names }; },
@@ -97,6 +99,40 @@ describe('SourceConnectorComponent', () => {
     const broken = new SourceConnectorComponent(failing);
     await broken.refresh();
     expect(broken.queueError).toBe('Source-Connector not reachable');
+  });
+
+  it('entities: emptied only with the password, after the confirmation, not while notifications are queued', async () => {
+    const { api, calls } = fakeApi();
+    const component = new SourceConnectorComponent(api);
+    await component.refresh();
+    expect(component.entities).toEqual({ count: 5, secretConfigured: true });
+    expect(component.canDeleteEntities).toBe(false); // no password
+    component.entitiesSecret = 'pass';
+    component.queue = { queue: 1, processing: null, waiting: [] };
+    expect(component.canDeleteEntities).toBe(false); // notifications in the queue
+    component.queue = { queue: 0, processing: null, waiting: [] };
+    component.askDeleteEntities();
+    expect(component.entitiesConfirming).toBe(true);
+    api.getEntities = async () => ({ count: 0, secretConfigured: true });
+    await component.confirmDeleteEntities();
+    expect(calls).toEqual([['entities', 'pass']]);
+    expect([component.entitiesDeleted, component.entitiesSecret, component.entitiesConfirming, component.entities?.count]).toEqual([5, '', false, 0]);
+  });
+
+  it('entities: refused (the message, the password kept); disabled without managementSecret; an older Source-Connector: no card', async () => {
+    const { api } = fakeApi({ deleteEntities: async () => { throw { status: 409, error: '1 Orion notification(s) waiting' }; } });
+    const component = new SourceConnectorComponent(api);
+    await component.refresh();
+    component.entitiesSecret = 'pass';
+    component.askDeleteEntities();
+    await component.confirmDeleteEntities();
+    expect([component.entitiesError, component.entitiesSecret, component.entitiesDeleted]).toEqual(['1 Orion notification(s) waiting', 'pass', null]);
+    component.entities = { count: 5, secretConfigured: false };
+    expect(component.canDeleteEntities).toBe(false);
+    const { api: older } = fakeApi({ getEntities: async () => { throw { status: 404, error: 'Cannot GET /api/entities' }; } });
+    const old = new SourceConnectorComponent(older);
+    await old.refresh();
+    expect([old.entities, old.entitiesError]).toEqual([undefined, null]);
   });
 
   it('counts and messages', () => {

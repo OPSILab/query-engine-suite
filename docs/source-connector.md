@@ -94,10 +94,11 @@ pseudonymisation: the data stay personal data as long as the key exists.
 | `GET /api/incremental/reset/log` | every reset done |
 | `GET /api/backups`, `GET /api/backups/log` | the [backups of the API data](#backups-of-the-api-data), the action running, every action done |
 | `POST /api/backups`, `POST /api/backups/:id/restore`, `DELETE /api/backups/:id` | backup, restore, delete (management password) |
+| `GET /api/entities`, `DELETE /api/entities` | how many Orion entities are stored; [empty them](orion-notifications.html#emptying-the-entities) (management password) |
 
 All of them except the Orion notifications and `GET /api/config` require a valid token, unless `authConfig.disableAuth` is true (Orion
-cannot send one: see [Orion notifications](orion-notifications.html#no-token-on-the-notification-route)). The reset also requires the
-[management password](authentication.html#management-password).
+cannot send one: see [Orion notifications](orion-notifications.html#no-token-on-the-notification-route)). The reset, the backup actions and the
+emptying of the entities also require the [management password](authentication.html#management-password).
 
 ## Management page
 
@@ -161,6 +162,12 @@ date of the backup: the incremental APIs ask again what came after it. With the 
 
 Shows the notification being processed and the waiting ones, refreshing every 3 seconds while the queue is not empty.
 See [Orion notifications](orion-notifications.html#the-queue).
+
+### Orion entities
+
+How many Orion entities are stored, and a button to empty them (management password, then a confirmation), so that
+every entity is mapped again: see [Emptying the entities](orion-notifications.html#emptying-the-entities). Disabled
+while notifications are in the queue; not shown with a Source-Connector without `GET /api/entities`.
 
 ## Status log
 

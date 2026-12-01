@@ -105,6 +105,27 @@ All the management endpoints accept `queriesMapFilter` / `cacheFilter`: strings 
 (case insensitive), to act on some queries only. `GET /api/listCache` lists the versions (no datapoints) with their
 state, count, dates and backups.
 
+## Refresh when the datapoints change
+
+When the Source-Connector has written the datapoints of a dataset (an [Orion notification](orion-notifications.html#flow-of-one-notification)
+mapped), it asks the Query-Engine to make again the cache of their surveys: `POST /api/cache/refresh` with
+`{ "surveys": [...] }` and the management password (`X-Management-Secret`), when `cacheRefresh.queryEngineUrl` is set
+in its configuration.
+
+1. The active versions of the queries **with that `survey` argument** become previous, as with Deactivate: nothing is
+   deleted, the pruning applies as usual.
+2. The Query-Engine runs each of those queries again, one at a time, in background, through the same code as a
+   GraphQL request: it finds no active version, reads the datapoints and writes a new version. The next request
+   already finds it.
+
+- Until the new version is written, a request finds no active version and computes the result itself, as without
+  cache. During the mapping the old version is still answered: the refresh comes at its end.
+- A query that fails is left without an active version: the next request writes it.
+- The queries **without** a `survey` argument (by `source`, by `dimensions`) are not touched: deactivate them by hand.
+- With `lang`, the translation runs again too.
+- `GET /api/cache/refresh` (as the other cache endpoints): the run going on (`current`, `pending`) and the last one
+  (surveys, queries, done, failed). The answer of the POST is immediate (202, `{ surveys, queries }`).
+
 ## Who can do what
 
 | Action | Authentication on | Authentication disabled (`disableAuth`) |
@@ -112,6 +133,7 @@ state, count, dates and backups.
 | list, back up, make active | any logged user | `X-Admin-Token` header = `authConfig.adminToken` |
 | delete a backup | any logged user + `X-Management-Secret` | `X-Admin-Token` + `X-Management-Secret` |
 | deactivate | a user with one of `authConfig.adminRoles` (any logged user if empty) | `X-Admin-Token` |
+| refresh the surveys (`POST /api/cache/refresh`) | `X-Management-Secret` only (called by the Source-Connector, which has no user token) | the same |
 
 With authentication disabled and no `adminToken` configured, the cache management is closed (403). The frontend shows
 the Cache page only to logged users; when the Query-Engine answers "X-Admin-Token missing or wrong" it asks for the

@@ -271,6 +271,22 @@ async function resetCache(queriesMapFilter, cacheFilter) {
     return { reset: modifiedCount }
 }
 
+// The active versions of the queries of these surveys (their survey argument, kept in the row: the queries without it
+// are not touched) become previous, as resetCache does: returns their queries (services/cacheRefresh.js runs them again)
+async function deactivateSurveys(surveys) {
+    await ensureIndexes()
+    const list = [...new Set(asList(surveys).map(s => s.toUpperCase()))]
+    if (!list.length)
+        return []
+    const filter = { survey: { $in: list }, state: "active" }
+    const queries = await rows().distinct("query", filter)
+    if (queries.length) {
+        await rows().updateMany(filter, { $set: { state: "previous", replacedAt: new Date() } })
+        schedulePrune(queries)
+    }
+    return queries
+}
+
 // Removes the backup timestamp (one, or all) from the versions: the ones beyond keepVersions are then deleted
 async function resetBackup(queriesMapFilter, cacheFilter, timestamp) {
     await ensureIndexes()
@@ -313,6 +329,7 @@ module.exports = {
     backupCache,
     restoreCache,
     resetCache,
+    deactivateSurveys,
     resetBackup,
     listCache,
     // tests: resolves when the background cleanup has finished

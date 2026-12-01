@@ -3,6 +3,7 @@ const logger = require('percocologger')
 const config = require('../../config')
 const fs = require("fs")
 const simpleSearch = require("../services/simpleSearch")
+const cacheRefresh = require("../services/cacheRefresh")
 const { CONNECTORS, collectionSettings, defaultCollections, storedCollections, parseCollections } = require("../services/collections")
 const manageCollectionsView = fs.readFileSync("api/view/manage-collections.html", "utf-8")
 
@@ -212,6 +213,24 @@ module.exports = {
     restoreCache: cacheEndpoint(q => service.restoreCache(q.queriesMapFilter, q.cacheFilter, q.timestamp, q.version, q.id)),
     resetBackup: cacheEndpoint(q => service.resetBackup(q.queriesMapFilter, q.cacheFilter, q.timestamp)),
     listCache: cacheEndpoint(q => service.listCache(q.queriesMapFilter, q.cacheFilter)),
+
+    // POST /cache/refresh { surveys: [...] } (also ?survey=...): the cached queries of those surveys made previous and run
+    // again in background (services/cacheRefresh.js); 202 { surveys, queries }. GET /cache/refresh: the run going on and
+    // the last one.
+    refreshCache: async (req, res) => {
+        const raw = req.body?.surveys ?? req.query?.survey
+        try {
+            res.status(202).send(await cacheRefresh.refreshSurveys(raw))
+        }
+        catch (error) {
+            if (!error.status)
+                logger.error(error)
+            res.status(error.status || 500).send(error.message || String(error))
+        }
+    },
+    refreshCacheStatus: async (req, res) => {
+        res.send(cacheRefresh.status())
+    },
 
     assets: async (req, res) => {
         try {

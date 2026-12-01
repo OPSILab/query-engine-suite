@@ -60,6 +60,8 @@ On the same machine, give each its own: `sourceConnectorPort` and `queryEnginePo
 | `dmmSessionLostTimeoutMs` | `300000` | give up when the mapper does not know the session for this long |
 | `dmmNoProgressTimeoutMs` | `1800000` | give up when the session does not move for this long |
 | `mapID` | | default map for Orion notifications (when neither the url nor the entity gives one) |
+| `cacheRefresh.queryEngineUrl` | | the API of the Query-Engine as the Source-Connector reaches it (e.g. `http://query-engine:3001/api`): after an Orion dataset is stored, the [cache of its surveys](cache.html#refresh-when-the-datapoints-change) is made again (needs `managementSecret`); not set: off |
+| `cacheRefresh.timeout` | `30000` | ms to wait for the Query-Engine (it answers at once) |
 | `orion.checkSubscriptionInterval` | `0` | ms between [recovery checks](orion-notifications.html#recovery-check-lost-notifications); `0`: only at startup |
 | `orion.datapointsNotIndexed` | `["value"]` | datapoint fields whose values are not suggested; after a change rebuild `entries` for `orion` |
 | `orion.skippingParams` | | new Orion distributions not synchronised when an attribute matches one of these values: the exact text, `"regex:<pattern>"` or a RegExp (e.g. `accessUrl: ["regex:/sdmx/2\\.1/dataflow/"]`: every Eurostat metadata url) |

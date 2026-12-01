@@ -54,6 +54,9 @@ sequenceDiagram
    apart. The session ends when the mapper says `completed` and one more look finds nothing.
 5. **Storing.** At the first non-empty part the datapoints of that dataset are replaced (or upserted by `dupl_hash` with
    `upsertRecords`), so a dataset mapped twice is never stored twice.
+6. **Cache.** Once the dataset is stored, the Query-Engine is asked to make again the cached queries of its surveys
+   ([refresh](cache.html#refresh-when-the-datapoints-change)), with `cacheRefresh.queryEngineUrl` set. A failure is only
+   logged: the notification is not failed, the old cache stays.
 
 Details on the mapper side: `backend/docs/streaming-sessions.md` in the Data Model Mapper repository. The mapper must
 store its parts somewhere (`sessionLocation.filesystem` or `sessionLocation.mongo` true), otherwise every read is empty
@@ -104,6 +107,23 @@ updated (to stop them, delete them from the entities collection). A value is the
 pattern, `"regex:<pattern>"` or a RegExp in `config.js`: `accessUrl: ["regex:/sdmx/2\\.1/dataflow/"]` skips every
 Eurostat metadata url (`…/dataflow/ESTAT/<dataset>?…`), also of the datasets added later. An invalid pattern never
 matches (a warning in the log).
+
+## Emptying the entities
+
+The collection `entities` keeps each entity already synchronised as it was: a notification maps again only the
+entities that changed. `DELETE /api/entities` empties it (logged user + `X-Management-Secret`, the
+[management password](authentication.html#management-password); `GET /api/entities` counts them), so that every entity
+is mapped again, as a new one:
+
+- at its next notification, or at the next recovery check (startup with `orion.subscribe`,
+  `orion.checkSubscriptionInterval`, `PUT /api/query`), which then finds **every** entity changed: all the datasets are
+  downloaded and mapped again, one after the other in the queue;
+- the datapoints already stored are not deleted: each dataset replaces its own (upsert by `dupl_hash`, or its records
+  replaced by url), so nothing is duplicated;
+- the entities matching `orion.skippingParams` are then new ones, so they are no longer synchronised.
+
+Refused (409) while notifications are waiting or being processed (`GET /api/queue`): they read and write the
+entities. Answer: `{ "deleted": <n> }`; who asked is in the log of the Source-Connector.
 
 ## When something goes wrong
 

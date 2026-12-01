@@ -23,6 +23,10 @@ router.get(encodeURI("/backupCache"), auth, userOnly, controller.backupCache)
 router.get(encodeURI("/restoreCache"), auth, userOnly, controller.restoreCache)
 router.post(encodeURI("/resetBackup"), auth, userOnly, managementSecret, controller.resetBackup)
 router.get(encodeURI("/listCache"), auth, userOnly, controller.listCache)
+// the cache of the surveys whose datapoints changed, made again: called by the Source-Connector, which has no user token,
+// with the management password only (nothing is deleted: the old versions stay as history)
+router.post(encodeURI("/cache/refresh"), managementSecret, controller.refreshCache)
+router.get(encodeURI("/cache/refresh"), auth, userOnly, controller.refreshCacheStatus)
 // failed HTTP requests of the Source-Connector: readable by everyone, header values only for admins (adminView)
 router.get(encodeURI("/statuslog"), adminView, statusLog.endpoint)
 // the urls whose failures the list leaves out unless filtered by url: read by everyone, changed by admins

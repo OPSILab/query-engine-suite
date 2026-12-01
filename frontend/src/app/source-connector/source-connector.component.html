@@ -183,6 +183,58 @@
     }
   </section>
 
+  <!-- the Orion entities already mapped: emptied with the management password (each one mapped again) -->
+  @if (entities !== undefined) {
+  <section class="ap-card">
+    <div class="ap-row sc-log-head">
+      <h2 class="ap-card__title">{{ 'Orion entities' | translate }}
+        @if (entities) {
+        <span class="ap-badge" [class.ap-badge--muted]="!entities.count">{{ entities.count }}</span>
+        }
+      </h2>
+      <button type="button" class="ds-ghost-button" (click)="refresh()">{{ 'Refresh' | translate }}</button>
+    </div>
+    <p class="ap-card__info">{{ 'Orion entities info' | translate }}</p>
+    @if (entities && !entities.secretConfigured) {
+    <p class="ap-notice ap-notice--warn" role="note">{{ 'Orion entities disabled' | translate }}</p>
+    }
+    @if (entities?.secretConfigured && entities?.count) {
+    @if (queueBusy) {
+    <p class="ap-notice ap-notice--warn" role="note">{{ 'Orion entities queue busy' | translate }}</p>
+    }
+    <form class="ap-row sc-reset" (ngSubmit)="askDeleteEntities()" autocomplete="off">
+      <label class="ap-field">
+        <span class="ds-field-label">{{ 'Management password' | translate }}</span>
+        <input class="ds-input" type="password" name="entitiesSecret" [(ngModel)]="entitiesSecret" (ngModelChange)="entitiesConfirming = false"
+          autocomplete="new-password" />
+      </label>
+      @if (!entitiesConfirming) {
+      <button type="submit" class="ds-ghost-button sc-danger" [disabled]="!canDeleteEntities">{{ 'Empty entities' | translate }}</button>
+      }
+    </form>
+    @if (entitiesConfirming) {
+    <div class="ap-notice ap-notice--warn sc-confirm" role="alertdialog" aria-labelledby="sc-entities-confirm-text">
+      <p id="sc-entities-confirm-text">{{ 'Orion entities confirm' | translate: { count: entities?.count } }}</p>
+      <div class="ap-row">
+        <button type="button" class="ds-primary-button sc-danger-solid" [disabled]="!canDeleteEntities" (click)="confirmDeleteEntities()">{{ 'Confirm empty entities' | translate }}</button>
+        <button type="button" class="ds-ghost-button" (click)="cancelDeleteEntities()">{{ 'Cancel' | translate }}</button>
+      </div>
+    </div>
+    }
+    }
+    @if (entitiesDeleted !== null) {
+    <p class="ap-message" role="status"><span class="ap-badge ap-badge--ok">{{ 'Done' | translate }}</span>
+      {{ 'Orion entities deleted' | translate: { count: entitiesDeleted } }}</p>
+    }
+    @if (entitiesLoadError) {
+    <p class="ap-message ap-message--error" role="alert">{{ entitiesLoadError }}</p>
+    }
+    @if (entitiesError) {
+    <p class="ap-message ap-message--error" role="alert">{{ entitiesError }}</p>
+    }
+  </section>
+  }
+
   <!-- every reset done, kept by the Source-Connector -->
   <section class="ap-card">
     <div class="ap-row sc-log-head">

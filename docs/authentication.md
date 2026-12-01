@@ -70,6 +70,9 @@ by the private queries; the frontend does not need them.
 | reset of the APIs (incremental or not) | logged user + management password (not for the dry run) |
 | list the backups of the API data | logged user |
 | backup / restore / delete the API data | logged user + management password |
+| count the Orion entities | logged user |
+| empty the Orion entities | logged user + management password |
+| refresh the cache of surveys (Source-Connector → Query-Engine) | management password only |
 
 ## Management password
 
