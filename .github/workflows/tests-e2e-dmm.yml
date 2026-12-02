@@ -1,0 +1,76 @@
+# End to end: the Source-Connector of this suite with the REAL Data Model Mapper (OPSILab/data-model-mapper), streamed
+# sessions on the Eurostat SDMX datasets of Orion (Source-Connector/test/dmmStreaming.e2e.test.js). The mapper, its
+# Eurostat mock and its fixtures come from its repository; only a MongoDB for the mapper is needed.
+# Nightly too: a change on the mapper side is caught within a day even without a push here.
+name: Tests e2e Source-Connector + Data Model Mapper
+
+on:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'Source-Connector/**'
+      - '.github/workflows/tests-e2e-dmm.yml'
+  pull_request:
+    paths:
+      - 'Source-Connector/**'
+      - '.github/workflows/tests-e2e-dmm.yml'
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+    inputs:
+      dmm_ref:
+        description: 'Branch / tag / commit of the Data Model Mapper'
+        default: 'main'
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:4.4
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongo --quiet --eval 'db.adminCommand(\"ping\").ok'"
+          --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      DMM_TEST_MONGO: mongodb://localhost:27017/DataModelMapper_e2e_test
+      DMM_E2E_BACKEND: ${{ github.workspace }}/data-model-mapper/backend
+    steps:
+      - name: Checkout the suite
+        uses: actions/checkout@v4
+        with:
+          path: suite
+
+      - name: Checkout the Data Model Mapper
+        uses: actions/checkout@v4
+        with:
+          repository: OPSILab/data-model-mapper
+          ref: ${{ inputs.dmm_ref || 'main' }}
+          path: data-model-mapper
+          # needed only if the repository is private: a token with read access to it
+          token: ${{ secrets.DMM_REPO_TOKEN || github.token }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            suite/Source-Connector/package-lock.json
+            data-model-mapper/backend/package-lock.json
+
+      - name: Install the Data Model Mapper
+        working-directory: data-model-mapper/backend
+        run: |
+          npm ci
+          cp config.ci.js config.js
+
+      - name: Install the Source-Connector
+        working-directory: suite/Source-Connector
+        run: npm ci
+
+      - name: End to end
+        working-directory: suite/Source-Connector
+        run: node --test test/dmmStreaming.e2e.test.js
