@@ -21,6 +21,7 @@ const isTrue = value => value === "true" || value === true
 const { unwrapPage, unwrapCapped, pathSegments } = require("../services/unwrap")
 const { fieldsOption, fieldsAnswer } = require("../services/extract")
 const { checkFilter, httpStatus } = require('../services/queryGuards')
+const { sortOption, aggregationOption, aggregationTypes } = require('../services/aggregate')
 const dateFilter = require('../services/dateFilter')
 
 // format of the suggestions: the Advanced search file type (JSON / CSV / GeoJSON, any case), or object (no file
@@ -97,16 +98,22 @@ const queryMongo = async (req, res) => {
     }
     // Advanced search
     const warnings = []
-    let page, collections, resultFields
+    let page, collections, resultFields, sort, aggregation
     try {
         resultFields = fieldsOption(req.query) // select / extract / narrow: a bad path, or more than one, 400 before the search
         if (isTrue(req.query.unwrap))
             pathSegments(req.query.unwrapPath) // a bad path: 400 before the search
         page = advancedSearchPage(req.body)
         collections = parseCollections(req.body.collections) // in the body too: the query string has the fields
+        // body.sort (the documents) and body.aggregate (count / distinct / stats / pipeline instead of the documents),
+        // see services/aggregate.js
+        sort = sortOption(req.body.sort)
+        aggregation = aggregationOption(req.body)
+        if (aggregation && (page || isTrue(req.query.unwrap) || resultFields || sort))
+            throw Object.assign(new Error("aggregate: not with page, unwrap, select / extract / narrow or sort (they are for the list of documents)"), { status: 400 })
     }
     catch (error) {
-        return res.status(400).send(error.message)
+        return res.status(error.status || 400).send(error.message)
     }
     // ?unwrap=true (&unwrapOnlyArrayOfObjects=true, &unwrapPath=data.items): the arrays of the results unwrapped
     // (services/unwrap.js; unwrapPath: another level than the top of the documents). Options,
@@ -123,7 +130,9 @@ const queryMongo = async (req, res) => {
         // the searched fields: read operators only (no $where, $expr, ...), see queryGuards
         const { format, ...fields } = query
         checkFilter(fields, 0, "query")
-        if (isTrue(unwrap)) {
+        if (aggregation)
+            result = await service.aggregateQuery(query, req.body.prefix, req.body.bucketName, req.headers.visibility, aggregation, warnings, collections)
+        else if (isTrue(unwrap)) {
             // the limits apply to the unwrapped results: the documents of each collection (with _collection) unwrapped,
             // then cut at the limit of the page (or at advancedSearchMaxResults), see services/unwrap
             // a date filter on a field inside the unwrapped arrays: only the elements in the range (services/dateFilter)
@@ -134,15 +143,16 @@ const queryMongo = async (req, res) => {
                 ...(dates.length ? { keep: row => dateFilter.rowMatches(row, dates, lowerFormat) } : {})
             }
             const searched = (collections || defaultCollections()).filter(c => storedCollections().includes(c))
-            const documents = await service.mongoQuery(query, req.body.prefix, req.body.bucketName, req.headers.visibility, page && { limit: page.limit, skip: page.skip }, warnings, searched)
+            const documents = await service.mongoQuery(query, req.body.prefix, req.body.bucketName, req.headers.visibility, page && { limit: page.limit, skip: page.skip }, warnings, searched, sort)
             result = page ? unwrapPage(documents, page, searched, options) : unwrapCapped(documents, service.ADVANCED_SEARCH_MAX(), searched, options, warnings)
             if (!collections) // older clients: the results as they were, without _collection
                 for (const row of page ? result.results : result)
                     delete row._collection
         }
         else
-            result = await service.mongoQuery(query, req.body.prefix, req.body.bucketName, req.headers.visibility, page, warnings, collections)
-        result = fieldsAnswer(result, resultFields)
+            result = await service.mongoQuery(query, req.body.prefix, req.body.bucketName, req.headers.visibility, page, warnings, collections, sort)
+        if (!aggregation)
+            result = fieldsAnswer(result, resultFields)
     }
     catch (error) {
         logger.error(error)
@@ -196,7 +206,9 @@ module.exports = {
                 sql: collectionSettings(id).toPostgres
             })),
             // highest page sizes accepted: the frontend never asks for more (its config.json may say more)
-            limits: { advancedSearch: service.ADVANCED_SEARCH_MAX(), suggestions: service.SUGGESTIONS_MAX() }
+            limits: { advancedSearch: service.ADVANCED_SEARCH_MAX(), suggestions: service.SUGGESTIONS_MAX() },
+            // Advanced search body.aggregate types offered (services/aggregate.js: pipeline only if allowed)
+            aggregations: aggregationTypes()
         })
     },
 

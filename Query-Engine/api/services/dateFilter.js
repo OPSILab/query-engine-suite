@@ -139,4 +139,80 @@ function rowMatches(row, dates, format) {
     })
 }
 
-module.exports = { splitDateFilters, documentMatches, rowMatches, dateBounds, valuesAt }
+// ---- The same check inside MongoDB, for the aggregations of the Advanced search (services/aggregate.js): there the
+// documents are counted or grouped by MongoDB and never read here, so the check of documentMatches is written as an
+// expression ($expr) run after the $match one day wider. The same rules as timeOf / valuesAt / inRange:
+//  - a BSON Date as it is; a text: YYYY-MM-DD (UTC midnight, as Date.parse), or with a time (T or a space, minutes,
+//    seconds, fractions) read with its Z or offset (+02:00 / +0200), or without them in the time zone of the
+//    Query-Engine (as Date.parse); anything else never matches (also what Date.parse would read in some way, such as
+//    an offset without minutes or an impossible day like 02-30: never in range here, a rare difference);
+//  - the values at the path through the arrays as valuesAt, arrays inside arrays opened up to NESTED_ARRAYS levels;
+//  - a path with a numeric segment (an index too, for valuesAt): not written here, undefined (the caller keeps the
+//    approximate range and says so).
+const NESTED_ARRAYS = 5
+const DATE_ONLY = "^\\d{4}-\\d{2}-\\d{2}$"
+const DATE_TIME = "^\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?"
+const WITH_ZONE = DATE_TIME + "([Zz]|[+-]\\d{2}:?\\d{2})$"
+const WITHOUT_ZONE = DATE_TIME + "$"
+// the time zone in which Date.parse reads a date and time without Z or offset
+const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+
+// arrays in the list opened, `levels` times
+function flattened(list, levels = NESTED_ARRAYS) {
+    let expr = list
+    for (let i = 0; i < levels; i++)
+        expr = { $reduce: { input: expr, initialValue: [], in: { $concatArrays: ["$$value", { $cond: [{ $isArray: "$$this" }, "$$this", ["$$this"]] }] } } }
+    return expr
+}
+
+// The values at a path of the document ($$ROOT), as valuesAt (without numeric segments)
+function valuesExpr(segments) {
+    let nodes = ["$$ROOT"]
+    for (const segment of segments)
+        nodes = { $map: { input: flattened(nodes), as: "node", in: { $cond: [{ $eq: [{ $type: "$$node" }, "object"] }, "$$node." + segment, null] } } }
+    return flattened(nodes)
+}
+
+const isText = (value, regex) => ({ $and: [{ $eq: [{ $type: value }, "string"] }, { $regexMatch: { input: value, regex } }] })
+
+// A value as a date (null when it is not one), as timeOf
+function timeExpr(value) {
+    return {
+        $switch: {
+            branches: [
+                { case: { $eq: [{ $type: value }, "date"] }, then: value },
+                { case: isText(value, DATE_ONLY), then: { $dateFromString: { dateString: value, timezone: "UTC", onError: null, onNull: null } } },
+                { case: isText(value, WITH_ZONE), then: { $dateFromString: { dateString: value, onError: null, onNull: null } } },
+                { case: isText(value, WITHOUT_ZONE), then: { $dateFromString: { dateString: value, timezone: localZone(), onError: null, onNull: null } } }
+            ],
+            default: null
+        }
+    }
+}
+
+const COMPARE = { $gte: "$gte", $gt: "$gt", $lte: "$lte", $lt: "$lt" }
+
+// Is one of the values at one of the paths of the filter in its range (both bounds on the same value)?
+function filterExpr({ key, bounds }, format) {
+    const inRange = {
+        $let: {
+            vars: { time: timeExpr("$$value") },
+            in: { $and: [{ $ne: ["$$time", null] }, ...Object.entries(bounds).map(([op, bound]) => ({ [COMPARE[op]]: ["$$time", new Date(Date.parse(bound))] }))] }
+        }
+    }
+    return {
+        $or: pathsOf(key, format).map(path => ({
+            $anyElementTrue: [{ $map: { input: valuesExpr(path.split(".")), as: "value", in: inRange } }]
+        }))
+    }
+}
+
+// The date filters of a search as one condition for $expr (as documentMatches); undefined: one of them can't be
+// written (a numeric segment in its path), the documents found then stay those of the range one day wider
+function mongoDateCondition(dates, format) {
+    if (!dates.length || dates.some(({ key }) => pathsOf(key, format).some(path => path.split(".").some(segment => /^\d+$/.test(segment)))))
+        return undefined
+    return { $and: dates.map(date => filterExpr(date, format)) }
+}
+
+module.exports = { splitDateFilters, documentMatches, rowMatches, dateBounds, valuesAt, mongoDateCondition }

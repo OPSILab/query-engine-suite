@@ -108,7 +108,14 @@ module.exports = {
     defaultCollections: ["api", "minio"],
     // Advanced search, suggestions and GraphQL: MongoDB stops a query after this time (ms) and the request gets 504.
     // Generous: some legitimate queries are slow. 0: no limit.
-    mongoMaxTimeMS: 900000
+    mongoMaxTimeMS: 900000,
+    // Advanced search aggregation pipelines (body.aggregate type "pipeline", api/services/aggregate.js): "logged"
+    // (default: only with authentication on, every request then has a user), true (also with disableAuth), false
+    // (never). Count, distinct and stats are always available.
+    advancedSearchPipeline: "logged",
+    // Advanced search sort and aggregations: MongoDB may write to disk to sort or group more than its memory limit
+    // (100 MB) instead of failing (400). Off by default: such queries are heavy for the server.
+    allowDiskUse: false
   },
   // Cache of the GraphQL datapoints queries: one collection (the datapoints of every version of every query) and the
   // queriesmap collection (one row per version). keepVersions: versions kept per query, the active one included;

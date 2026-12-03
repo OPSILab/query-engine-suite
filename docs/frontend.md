@@ -31,6 +31,13 @@ user and password dropped from the urls and the values of the credential-like qu
 **Links to a search.** `/?key=source&value=<url-encoded value>` opens the Advanced search with that filter filled in
 (repeat `key` / `value` for more filters). The search starts when the user presses *Apply query*.
 
+**Result of the Advanced search.** With a Query-Engine that offers them, the *Result* pills choose what the search
+gives: *Documents* (page by page, with an optional sort: `-dimensions.time, value`, a `-` or `desc` for descending),
+or instead a summary of all the documents found: *Count*, *Distinct values* of a field, *Statistics* (group by fields,
+measures such as `avg(value), max(value)`, sort and limit), *Pipeline* (a JSON list of MongoDB stages, only if the
+Query-Engine allows it). Count, distinct values and statistics are one table; *Unwrap* and *Fields of the results*
+are for the documents only. See [Sort and aggregations](query-engine.html#sort-and-aggregations).
+
 **Notices for the visitors.** `notices` in `config.json`, read when the page is opened (no rebuild):
 
 ```json

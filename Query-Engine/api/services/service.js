@@ -5,6 +5,8 @@ const Key = require('../models/Key')
 const Entries = require('../models/Entries')
 const queryCache = require('./queryCache')
 const { timeLimit } = require('./queryGuards')
+const aggregate = require('./aggregate')
+const isPlainObject = value => value !== null && typeof value == "object" && !Array.isArray(value)
 const dateFilter = require('./dateFilter')
 const { json2csv } = require('../../utils/common')
 const config = require('../../config')
@@ -98,6 +100,38 @@ function geojsonFilter(query) {
         branches.push(top.length ? { $and: [atTopLevel(top), inFeature(feature)] } : inFeature(feature))
     }
     return branches.length == 1 ? branches[0] : { $or: branches }
+}
+
+// The MongoDB filter of an Advanced search in a collection (filterFor), with the file type and the date filters
+// ({ $gte, $lte } with dates: asked one day wider, the documents found then checked as dates, services/dateFilter.js)
+function searchFilter(query, prefix, bucket, visibility) {
+    const format = query.format?.toLowerCase()
+    const { format: _format, ...searchedFields } = query
+    const { fields, dates } = dateFilter.splitDateFilters(searchedFields, format)
+    for (const key in fields)
+        if (!(format == "geojson" && key == "coordinates")) // compared as a number already
+            fields[key] = textOrNumber(fields[key])
+    return { format, dates, filterFor: c => ({ $and: [formatFilter(fields, format), collectionVisibilityFilter(c, prefix, bucket, visibility)] }) }
+}
+
+// queryOptions.allowDiskUse: sorts and aggregations may write to disk on MongoDB beyond its memory limit (100 MB)
+const diskUse = needed => needed && config.queryOptions?.allowDiskUse === true ? { allowDiskUse: true } : {}
+
+// The errors of MongoDB caused by what the user asked (an invalid pipeline, a sort / group beyond the memory limit):
+// 400 with the message of MongoDB, instead of 500. userInput: every error of MongoDB but the time limit (pipelines).
+const MEMORY_LIMIT_CODES = new Set([292, 16819, 16820, 16945, 146])
+async function mongoErrors(run, userInput = false) {
+    try {
+        return await run()
+    }
+    catch (error) {
+        const fromMongo = error?.name == "MongoServerError" && error.code != 50
+        if (fromMongo && MEMORY_LIMIT_CODES.has(error.code))
+            throw Object.assign(new Error(`MongoDB: ${error.message} (too much to sort or group in memory: narrow the search, or set queryOptions.allowDiskUse)`), { status: 400 })
+        if (fromMongo && userInput)
+            throw Object.assign(new Error(`MongoDB: ${error.message}`), { status: 400 })
+        throw error
+    }
 }
 
 // ---- keys / values / entries suggestions
@@ -276,22 +310,16 @@ module.exports = {
      * Without page: the list, at most ADVANCED_SEARCH_MAX documents per collection (a RESULTS_TRUNCATED warning,
      * with the collection as source, for each one that had more).
      */
-    async mongoQuery(query, prefix, bucket, visibility, page, warnings = [], collections) {
-        const format = query.format?.toLowerCase()
-        // the date filters ({ $gte, $lte } with dates): asked one day wider, the documents found checked as dates
-        // (services/dateFilter.js)
-        const { format: _format, ...searchedFields } = query
-        const { fields, dates } = dateFilter.splitDateFilters(searchedFields, format)
-        for (const key in fields)
-            if (!(format == "geojson" && key == "coordinates")) // compared as a number already
-                fields[key] = textOrNumber(fields[key])
+    async mongoQuery(query, prefix, bucket, visibility, page, warnings = [], collections, sort) {
+        const { format, dates, filterFor } = searchFilter(query, prefix, bucket, visibility)
         const searched = (collections || defaultCollections()).filter(c => storedCollections().includes(c))
         const max = ADVANCED_SEARCH_MAX()
         const limit = page ? page.limit : max
         const skipOf = c => !page ? 0 : typeof page.skip === "object" && page.skip !== null ? (page.skip[c] || 0) : (page.skip || 0)
+        // body.sort (services/aggregate.sortOption): those fields, then _id as without it (same order on every page)
+        const order = { ...(sort || {}), ...(sort && "_id" in sort ? {} : { _id: 1 }) }
         const perCollection = await Promise.all(searched.map(async c => {
-            const filter = { $and: [formatFilter(fields, format), collectionVisibilityFilter(c, prefix, bucket, visibility)] }
-            const rows = await collectionModel(c).find(filter, null, timeLimit()).sort({ _id: 1 }).skip(skipOf(c)).limit(limit + 1).lean()
+            const rows = await mongoErrors(() => collectionModel(c).find(filterFor(c), null, { ...timeLimit(), ...diskUse(sort) }).sort(order).skip(skipOf(c)).limit(limit + 1).lean())
             const results = rows.slice(0, limit)
                 .filter(obj => visibleIn(c, obj, prefix, bucket, visibility))
                 .filter(obj => !dates.length || dateFilter.documentMatches(obj, dates, format))
@@ -308,6 +336,58 @@ module.exports = {
         for (const r of perCollection.filter(r => r.more))
             warnings.push({ kind: "runtime", code: "RESULTS_TRUNCATED", source: r.c, message: `Only the first ${max} results of ${r.c} are returned: ask for pages (page: { limit, skip })` })
         return results
+    },
+
+    /**
+     * Advanced search aggregations (services/aggregate.js): count, distinct, stats, pipeline, on the documents the
+     * search finds (searchFilter, as mongoQuery) in each collection, merged. `aggregation`: aggregationOption.
+     */
+    async aggregateQuery(query, prefix, bucket, visibility, aggregation, warnings = [], collections) {
+        const { format, dates, filterFor } = searchFilter(query, prefix, bucket, visibility)
+        const searched = (collections || defaultCollections()).filter(c => storedCollections().includes(c))
+        const cap = aggregate.maxResults()
+        // date filters: the $match asks for a range wider than the one asked (dates as text); the documents are not read
+        // here, so the check of the dates is a stage of MongoDB too (dateFilter.mongoDateCondition), exact as the list
+        // of documents. Only a path with a numeric segment can't be written: the range stays wider, with a warning.
+        const exactDates = dates.length ? dateFilter.mongoDateCondition(dates, format) : undefined
+        if (dates.length && !exactDates)
+            warnings.push({ kind: "runtime", code: "DATE_FILTER_APPROXIMATE", message: `Date filters (${dates.map(d => d.key).join(", ")}) with an index in the path are applied by MongoDB on the text of the dates, on a wider range: the ${aggregation.type} may count documents of the day before the range and of up to two days after it` })
+        const dateStages = exactDates ? [{ $match: { $expr: exactDates } }] : []
+        const options = { ...timeLimit(), ...diskUse(true) }
+        const run = (c, stages) => mongoErrors(() => collectionModel(c).aggregate([{ $match: filterFor(c) }, ...dateStages, ...stages]).option(options), aggregation.type == "pipeline")
+        // at most `cap` values / groups per collection (one more read: are there more?)
+        const capped = (perCollection, what) => {
+            const over = perCollection.some(rows => rows.length > cap)
+            if (over && searched.length > 1)
+                warnings.push({ kind: "runtime", code: "GROUPS_TRUNCATED", message: `More than ${cap} ${what} in a collection: only the first ${cap} of each one are merged, the order and the counts across collections may miss some` })
+            return { perCollection: perCollection.map(rows => rows.slice(0, cap)), over }
+        }
+        switch (aggregation.type) {
+            case "count": {
+                const counts = await Promise.all(searched.map(c => dateStages.length
+                    ? run(c, [{ $count: "n" }]).then(rows => rows[0]?.n ?? 0)
+                    : mongoErrors(() => collectionModel(c).countDocuments(filterFor(c), timeLimit()))))
+                return { type: "count", total: counts.reduce((a, b) => a + b, 0), collections: Object.fromEntries(searched.map((c, i) => [c, counts[i]])) }
+            }
+            case "distinct": {
+                const { perCollection, over } = capped(await Promise.all(searched.map(c => run(c, aggregate.distinctStages(aggregation, cap)))), "values")
+                const { values, more } = aggregate.mergeDistinct(perCollection, aggregation)
+                return { type: "distinct", field: aggregation.field, values, hasMore: more || over }
+            }
+            case "stats": {
+                const { perCollection, over } = capped(await Promise.all(searched.map(c => run(c, aggregate.statsStages(aggregation, cap)))), "groups")
+                const { groups, more } = aggregate.mergeStats(perCollection, aggregation)
+                return { type: "stats", by: aggregation.by, measures: ["count", ...aggregation.measures.map(aggregate.measureLabel)], groups, hasMore: more || over }
+            }
+            case "pipeline": {
+                const perCollection = await Promise.all(searched.map(c => run(c, [...aggregation.stages, { $limit: cap + 1 }])))
+                const results = perCollection.flatMap((rows, i) => rows.slice(0, cap).map(row => isPlainObject(row) ? { ...row, _collection: searched[i] } : row))
+                for (const [i, rows] of perCollection.entries())
+                    if (rows.length > cap)
+                        warnings.push({ kind: "runtime", code: "RESULTS_TRUNCATED", source: searched[i], message: `Only the first ${cap} results of the pipeline on ${searched[i]} are returned` })
+                return { type: "pipeline", results, hasMore: perCollection.some(rows => rows.length > cap) }
+            }
+        }
     },
 
     // Simple search on the original sources: the MinIO files and - live, for public data - the APIs and Orion
@@ -414,4 +494,4 @@ module.exports = {
             /*}
         );*/
     }
-}
+}

@@ -1166,3 +1166,132 @@ describe('notices of config.json for the mode', () => {
     expect(create().comp.modeNotices).toEqual([]);
   });
 });
+
+describe('Advanced search output: sort of the documents, aggregations instead of them', () => {
+  const flush = () => new Promise(resolve => setTimeout(resolve));
+  const queries = (requests: any[]) => requests.filter(r => r.method === 'POST' && r.url.endsWith('/api/query')).map(r => r.options.body);
+  const COLLECTIONS = { collections: [{ id: 'api' }, { id: 'orion' }], aggregations: ['count', 'distinct', 'stats', 'pipeline', 'unknown'] };
+
+  it('offered only by a Query-Engine that lists its aggregations (GET /api/collections "aggregations")', async () => {
+    const { comp, api } = create({ backend: { collections: COLLECTIONS } });
+    await comp.ngOnInit();
+    await flush();
+    expect(api.aggregationTypes).toEqual(['count', 'distinct', 'stats', 'pipeline']);
+    expect(comp.outputs).toEqual(['documents', 'count', 'distinct', 'stats', 'pipeline']);
+    const older = create({ backend: { collections: { collections: COLLECTIONS.collections } } });
+    await older.comp.ngOnInit();
+    await flush();
+    expect(older.comp.outputs).toEqual([]);
+    older.comp.output = 'count';
+    older.comp.sortText = 'value';
+    expect(older.comp.aggregating).toBe(false);
+    expect(older.comp.advancedRequest).toEqual({}); // nothing sent to an older Query-Engine
+  });
+
+  it('the sort of the documents: "-" before or desc after for descending; kept by "Load more results"', async () => {
+    const { comp, http, api } = create({ backend: { query: (_f, body) => ({ results: [{ name: 'a' }], hasMore: body.page.skip === 0 }) } });
+    api.aggregationTypes = ['count'];
+    comp.sortText = '-dimensions.time, value, source desc, ,';
+    comp.lines = [{ key: 'city', value: 'Rome', type: 'String' }];
+    comp.minioQuery(false);
+    await flush();
+    comp.sortText = '';
+    comp.loadMoreResults();
+    await flush();
+    const sort = [{ field: 'dimensions.time', order: 'desc' }, { field: 'value', order: 'asc' }, { field: 'source', order: 'desc' }];
+    expect(queries(http.requests)).toEqual([
+      { mongoQuery: { city: 'Rome' }, page: { limit: 50, skip: 0 }, sort },
+      { mongoQuery: { city: 'Rome' }, page: { limit: 50, skip: 50 }, sort },
+    ]);
+  });
+
+  it('count: no page, no unwrap, no fields; one card with the total and the count of each collection', async () => {
+    const { comp, http, api } = create({ backend: { query: () => ({ type: 'count', total: 7, collections: { api: 2, orion: 5 } }) } });
+    api.aggregationTypes = ['count', 'distinct', 'stats'];
+    comp.toggleUnwrap();
+    comp.fieldsPaths = 'b.c';
+    comp.sortText = 'value';
+    comp.setOutput('count');
+    comp.lines = [{ key: 'city', value: 'Rome', type: 'String' }];
+    comp.minioQuery(false);
+    await flush();
+    const [request] = http.requests.filter(r => r.method === 'POST');
+    expect(request.options.body).toEqual({ mongoQuery: { city: 'Rome' }, aggregate: { type: 'count' } });
+    expect(request.options.params.get('unwrap')).toBeNull();
+    expect(request.options.params.get('select')).toBeNull();
+    expect(comp.extractedElements).toEqual([{ name: 'Aggregate result count', element: { total: 7, Sources: 2, Datapoints: 5 } }]);
+    expect(comp.hasMoreResults).toBe(false);
+  });
+
+  it('distinct: the field needed; its values as one table; more values: a warning', async () => {
+    const { comp, http, api, toast } = create({ backend: { query: () => ({ type: 'distinct', field: 'dimensions.geo', values: [{ value: 'IT', count: 3 }], hasMore: true }) } });
+    api.aggregationTypes = ['count', 'distinct'];
+    comp.setOutput('distinct');
+    comp.minioQuery(true);
+    expect(queries(http.requests)).toEqual([]); // no field: nothing sent
+    expect(toast.show).toHaveBeenCalledTimes(1);
+    comp.distinctField = ' dimensions.geo ';
+    comp.setDistinctSort('value');
+    comp.aggregateLimit = 20;
+    comp.minioQuery(true);
+    await flush();
+    expect(queries(http.requests)).toEqual([{ mongoQuery: {}, aggregate: { type: 'distinct', field: 'dimensions.geo', sort: 'value', limit: 20 } }]);
+    expect(comp.extractedElements).toEqual([{ name: 'Aggregate result distinct', element: [{ value: 'IT', count: 3 }] }]);
+    expect(toast.show).toHaveBeenCalledTimes(2); // hasMore
+  });
+
+  it('stats: group by, measures op(field), sort by count / a field / a measure', async () => {
+    const groups = [{ 'dimensions.geo': 'IT', count: 2, 'avg(value)': 1.5 }];
+    const { comp, http, api } = create({ backend: { query: () => ({ type: 'stats', by: ['dimensions.geo'], groups, hasMore: false }) } });
+    api.aggregationTypes = ['stats'];
+    comp.setOutput('stats');
+    comp.statsBy = 'dimensions.geo, dimensions.time';
+    comp.statsMeasures = 'count, AVG( value ), max(value)';
+    expect(comp.statsSortOptions).toEqual(['count', 'dimensions.geo', 'dimensions.time', 'avg(value)', 'max(value)']);
+    comp.statsSortBy = 'avg(value)';
+    comp.setStatsOrder('asc');
+    comp.minioQuery(false);
+    await flush();
+    expect(queries(http.requests)[0].aggregate).toEqual({
+      type: 'stats', by: ['dimensions.geo', 'dimensions.time'], measures: [{ op: 'avg', field: 'value' }, { op: 'max', field: 'value' }],
+      sort: { by: 'avg(value)', order: 'asc' }
+    });
+    expect(comp.extractedElements).toEqual([{ name: 'Aggregate result stats', element: groups }]);
+    comp.statsMeasures = 'median(value)';
+    expect(comp.advancedRequest.error).toBe('Aggregate measure invalid');
+    comp.statsMeasures = '';
+    expect((comp.advancedRequest.options?.aggregate as any).sort).toEqual({ by: 'count', order: 'asc' }); // avg(value) gone
+  });
+
+  it('pipeline: a JSON list of stages; each result a card with its collection', async () => {
+    const results = [{ _id: 'IT', total: 3, _collection: 'orion' }, { _id: { geo: 'FR' }, total: 1, _collection: 'orion' }, 5];
+    const { comp, http, api } = create({ backend: { query: () => ({ type: 'pipeline', results, hasMore: false }) } });
+    api.aggregationTypes = ['count', 'pipeline'];
+    comp.setOutput('pipeline');
+    comp.pipelineText = '{ "$group": {} }';
+    expect(comp.advancedRequest.error).toBe('Aggregate pipeline not a list');
+    comp.pipelineText = '[ { "$group": ';
+    expect(comp.advancedRequest.error).toBe('Aggregate pipeline not JSON');
+    comp.pipelineText = '[ { "$group": { "_id": "$dimensions.geo", "total": { "$sum": 1 } } } ]';
+    comp.minioQuery(true);
+    await flush();
+    expect(queries(http.requests)).toEqual([{ mongoQuery: {}, aggregate: { type: 'pipeline', stages: [{ $group: { _id: '$dimensions.geo', total: { $sum: 1 } } }] } }]);
+    expect(comp.extractedElements).toEqual([
+      { name: 'IT', element: { _id: 'IT', total: 3 }, collection: 'Datapoints' },
+      { name: '{"geo":"FR"}', element: { _id: { geo: 'FR' }, total: 1 }, collection: 'Datapoints' },
+      { name: '#3', element: { value: 5 }, collection: undefined },
+    ]);
+  });
+
+  it('the generated snippet has the aggregation (and no page)', () => {
+    const { comp, api } = create();
+    api.aggregationTypes = ['count'];
+    comp.setMode('Advanced search');
+    comp.setOutput('count');
+    comp.snippetLang = 'curl';
+    comp.refreshSnippet();
+    expect(comp.snippetCode).toMatch(/"aggregate": \{\s*"type": "count"\s*\}/);
+    expect(comp.snippetCode).not.toContain('"page"');
+  });
+});
+

@@ -3,7 +3,7 @@ import { Observable, Subscription, defer, finalize, firstValueFrom, take } from 
 import { ToastService, ToastStatus } from '../../services/toast.service';
 
 import { MODE_NOTICES, NoticesService, SiteNotice } from '../../services/notices.service';
-import { BeopenAPIService, UnwrapOptions, ResultFields, ResultFieldsMode, CollectionInfo, QueryWarning, ResultsPage, SuggestionsPage } from '../../services/be-open.service';
+import { BeopenAPIService, UnwrapOptions, ResultFields, ResultFieldsMode, CollectionInfo, QueryWarning, ResultsPage, SuggestionsPage, AdvancedOptions, AggregateType, AggregateOp, SortField } from '../../services/be-open.service';
 import { BucketObject } from '../../model/BucketObject';
 import { TranslateService } from '@ngx-translate/core';
 import { UntypedFormGroup, UntypedFormControl } from '@angular/forms';
@@ -137,7 +137,7 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
   hasMoreResults = false;
   @Output() hasMoreResultsChange = new EventEmitter<boolean>();
   // next: the skip of each collection with more results (the answer's `next`); collections: those searched
-  private resultsRequest?: { mongoQuery: any; type: string; visibility: string; kind: 'query' | 'all'; page: ResultsPage; collections?: string[]; next?: Record<string, number>; nextRows?: Record<string, number>; unwrap?: UnwrapOptions };
+  private resultsRequest?: { mongoQuery: any; type: string; visibility: string; kind: 'query' | 'all'; page: ResultsPage; collections?: string[]; next?: Record<string, number>; nextRows?: Record<string, number>; unwrap?: UnwrapOptions; advanced?: AdvancedOptions };
 
   // Advanced search: the arrays of the results unwrapped by the Query-Engine (one result per element, see
   // UnwrapOptions); onlyArrayOfObjects: the arrays of values left as they are
@@ -160,10 +160,10 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
     this.refreshSnippet();
   }
 
-  /** The unwrap / extract options of a request (Advanced search only). */
+  /** The unwrap / extract options of a request (Advanced search only, the list of documents). */
   get unwrapOptions(): UnwrapOptions | undefined {
     const paths = this.fieldsList;
-    if (this.mode !== "Advanced search" || (!this.unwrap && !paths.length)) return undefined;
+    if (this.mode !== "Advanced search" || this.aggregating || (!this.unwrap && !paths.length)) return undefined;
     const path = this.unwrapPath.trim();
     const unwrap: UnwrapOptions = this.unwrap
       ? { unwrap: true, onlyArrayOfObjects: this.unwrapOnlyArrayOfObjects, ...(path ? { path } : {}) }
@@ -195,6 +195,133 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
   /** The `record` of a MinIO file: its metadata (it has bucketName), not data. */
   static isFileMetadata(record: any): boolean {
     return record !== null && typeof record === 'object' && !Array.isArray(record) && record.bucketName !== undefined;
+  }
+
+  // ---- Advanced search: the output - the documents (with their sort), or instead of them an aggregation of the
+  // documents found: count, distinct values of a field, statistics, an aggregation pipeline (Query-Engine
+  // services/aggregate.js). Offered only by a Query-Engine that says which aggregations it has (GET /api/collections
+  // "aggregations"; pipeline only if it allows it): with an older one, none of this is shown nor sent.
+  output: 'documents' | AggregateType = 'documents';
+  // the sort of the documents: dotted paths, comma-separated, "-" before (or " desc" after) for descending
+  sortText = '';
+  distinctField = '';
+  distinctSort: 'count' | 'value' = 'count';
+  // values / groups at most (empty: the default of the Query-Engine)
+  aggregateLimit: number | null = null;
+  // stats: the fields to group by, comma-separated (none: one group of all the documents), and the measures, op(field)
+  statsBy = '';
+  statsMeasures = '';
+  statsSortBy = 'count';
+  statsOrder: 'asc' | 'desc' = 'desc';
+  // pipeline: a JSON list of stages
+  pipelineText = '';
+  readonly distinctSorts: ('count' | 'value')[] = ['count', 'value'];
+  readonly pipelinePlaceholder = '[\n  { "$match": { "value": { "$gt": 0 } } },\n  { "$group": { "_id": "$dimensions.geo", "total": { "$sum": "$value" } } },\n  { "$sort": { "total": -1 } }\n]';
+  readonly orders: ('asc' | 'desc')[] = ['asc', 'desc'];
+
+  /** The outputs offered ([] with a Query-Engine without aggregations: the block is not shown). */
+  get outputs(): ('documents' | AggregateType)[] {
+    const types = this.beopenAPI.aggregationTypes;
+    return types.length ? ['documents', ...types] : [];
+  }
+
+  /** Advanced search with an aggregation instead of the documents (no page, unwrap, fields of the results, sort). */
+  get aggregating(): boolean {
+    return this.mode === 'Advanced search' && this.output !== 'documents' && this.outputs.includes(this.output);
+  }
+
+  setOutput(output: 'documents' | AggregateType): void {
+    this.output = output;
+    this.refreshSnippet();
+  }
+
+  setDistinctSort(sort: 'count' | 'value'): void {
+    this.distinctSort = sort;
+    this.refreshSnippet();
+  }
+
+  setStatsOrder(order: 'asc' | 'desc'): void {
+    this.statsOrder = order;
+    this.refreshSnippet();
+  }
+
+  /** Comma-separated text: the items, trimmed, without the empty ones. */
+  static listOf(text: string): string[] {
+    return (text || '').split(',').map(item => item.trim()).filter(item => item);
+  }
+
+  /** "dimensions.time desc, -value, source": the sort of the documents ("-" before or " desc" after: descending). */
+  static parseSort(text: string): SortField[] {
+    return QueryEngineComponent.listOf(text).map(item => {
+      let field = item, order: 'asc' | 'desc' = 'asc';
+      if (field.startsWith('-')) {
+        field = field.slice(1).trim();
+        order = 'desc';
+      }
+      const suffix = field.match(/\s+(asc|desc)$/i);
+      if (suffix) {
+        field = field.slice(0, suffix.index).trim();
+        order = suffix[1].toLowerCase() as 'asc' | 'desc';
+      }
+      return { field, order };
+    }).filter(item => item.field);
+  }
+
+  /** "avg(value), max(value)": the measures of the statistics (count is always there: "count" is accepted and left out). */
+  static parseMeasures(text: string): { measures: { op: AggregateOp; field: string }[]; invalid?: string } {
+    const measures: { op: AggregateOp; field: string }[] = [];
+    for (const item of QueryEngineComponent.listOf(text)) {
+      if (/^count(\s*\(\s*\))?$/i.test(item)) continue;
+      const match = item.match(/^(sum|avg|min|max)\s*\(\s*([^()\s]+)\s*\)$/i);
+      if (!match) return { measures, invalid: item };
+      measures.push({ op: match[1].toLowerCase() as AggregateOp, field: match[2] });
+    }
+    return { measures };
+  }
+
+  /** What the statistics can be sorted by: count, a field of "group by", a measure. */
+  get statsSortOptions(): string[] {
+    const { measures } = QueryEngineComponent.parseMeasures(this.statsMeasures);
+    return [...new Set(['count', ...QueryEngineComponent.listOf(this.statsBy), ...measures.map(m => `${m.op}(${m.field})`)])];
+  }
+
+  /**
+   * The sort of the documents or the aggregation of the form, as the Query-Engine wants them (Advanced search only);
+   * error: what is missing or wrong in the form (nothing is sent).
+   */
+  get advancedRequest(): { options?: AdvancedOptions; error?: string } {
+    if (this.mode !== 'Advanced search' || !this.outputs.length) return {};
+    const limit = Number.isInteger(this.aggregateLimit) && (this.aggregateLimit as number) > 0 ? { limit: this.aggregateLimit as number } : {};
+    switch (this.aggregating ? this.output : 'documents') {
+      case 'count':
+        return { options: { aggregate: { type: 'count' } } };
+      case 'distinct': {
+        const field = this.distinctField.trim();
+        if (!field) return { error: this.tr('Aggregate field needed') };
+        return { options: { aggregate: { type: 'distinct', field, sort: this.distinctSort, ...limit } } };
+      }
+      case 'stats': {
+        const { measures, invalid } = QueryEngineComponent.parseMeasures(this.statsMeasures);
+        if (invalid) return { error: this.tr('Aggregate measure invalid', { measure: invalid }) };
+        const options = this.statsSortOptions;
+        const by = options.includes(this.statsSortBy) ? this.statsSortBy : 'count';
+        return { options: { aggregate: { type: 'stats', by: QueryEngineComponent.listOf(this.statsBy), measures, sort: { by, order: this.statsOrder }, ...limit } } };
+      }
+      case 'pipeline': {
+        let stages: any;
+        try {
+          stages = JSON.parse(this.pipelineText);
+        } catch (error: any) {
+          return { error: this.tr('Aggregate pipeline not JSON', { message: error?.message ?? '' }) };
+        }
+        if (!Array.isArray(stages) || !stages.length) return { error: this.tr('Aggregate pipeline not a list') };
+        return { options: { aggregate: { type: 'pipeline', stages } } };
+      }
+      default: {
+        const sort = QueryEngineComponent.parseSort(this.sortText);
+        return sort.length ? { options: { sort } } : {};
+      }
+    }
   }
 
   toggleUnwrap(): void {
@@ -824,14 +951,24 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
       this.runGraphqlQuery(all ? 'all' : 'query');
       return;
     }
+    const advanced = this.advancedRequest;
+    if (advanced.error) {
+      this.createToastr('danger', this.tr('Aggregate invalid'), advanced.error);
+      return;
+    }
+    const aggregation = advanced.options?.aggregate;
     const mongoQuery = this.buildMongoQuery(all);
     const kind = all ? 'all' : 'query';
-    const page = this.mode === "Advanced search" ? { limit: this.beopenAPI.advancedSearchPageSize(), skip: 0 } : undefined;
+    // an aggregation: one answer, no pages
+    const page = this.mode === "Advanced search" && !aggregation ? { limit: this.beopenAPI.advancedSearchPageSize(), skip: 0 } : undefined;
     const collections = this.collectionsFor();
     const unwrap = this.unwrapOptions;
-    this.pendingQuery = this.track(kind, this.beopenAPI.minioQuery(this.mode, this.searchValue(all), mongoQuery, this.sqlQuery, this.visibility, this.type, page, collections, unwrap)).subscribe(queryResult => {
-      this.resultsRequest = page ? { mongoQuery, type: this.type, visibility: this.visibility, kind, page, collections, next: queryResult?.next, nextRows: queryResult?.nextRows, unwrap } : undefined;
-      this.showQueryResult(queryResult, false);
+    this.pendingQuery = this.track(kind, this.beopenAPI.minioQuery(this.mode, this.searchValue(all), mongoQuery, this.sqlQuery, this.visibility, this.type, page, collections, unwrap, advanced.options)).subscribe(queryResult => {
+      this.resultsRequest = page ? { mongoQuery, type: this.type, visibility: this.visibility, kind, page, collections, next: queryResult?.next, nextRows: queryResult?.nextRows, unwrap, advanced: advanced.options } : undefined;
+      if (aggregation)
+        this.showAggregateResult(queryResult);
+      else
+        this.showQueryResult(queryResult, false);
     }, err => {
       console.error("Query error", err);
       this.createToastr('danger', "Error querying objects", err.error);
@@ -856,7 +993,7 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
       ? { limit: request.page.limit, skip: next, ...(nextRows ? { skipRows: nextRows } : {}) }
       : { limit: request.page.limit, skip: (typeof request.page.skip === 'number' ? request.page.skip : 0) + request.page.limit };
     const collections = next ? Object.keys(next) : request.collections;
-    this.pendingQuery = this.track('more', this.beopenAPI.minioQuery("Advanced search", "", request.mongoQuery, "", request.visibility, request.type, page, collections, request.unwrap)).subscribe(queryResult => {
+    this.pendingQuery = this.track('more', this.beopenAPI.minioQuery("Advanced search", "", request.mongoQuery, "", request.visibility, request.type, page, collections, request.unwrap, request.advanced)).subscribe(queryResult => {
       if (this.resultsRequest !== request) return; // a new query was sent meanwhile
       request.page = page;
       request.next = queryResult?.next;
@@ -1000,6 +1137,48 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
     this.sendData();
   }
 
+  /**
+   * Shows the answer of an aggregation (see advancedRequest) in place of the results on screen: count, distinct values
+   * and statistics as one card (a table: one row per value / group), the results of a pipeline one card each.
+   */
+  private showAggregateResult(result: any): void {
+    this.generalSharedBucketObjects = [];
+    this.pilotSharedBucketObjects = [];
+    this.userBucketObjects = [];
+    this.setHasMoreResults(false);
+    const label = (collection: string) => this.beopenAPI.collectionLabel(collection);
+    const elements: any[] = [];
+    switch (result?.type) {
+      case 'count': {
+        const perCollection = Object.entries(result.collections || {}).map(([collection, n]) => [label(collection), n]);
+        elements.push({ name: this.tr('Aggregate result count'), element: { total: result.total, ...Object.fromEntries(perCollection) } });
+        break;
+      }
+      case 'distinct':
+        elements.push({ name: this.tr('Aggregate result distinct', { field: result.field, n: result.values?.length ?? 0 }), element: result.values || [] });
+        break;
+      case 'stats': {
+        const by = Array.isArray(result.by) && result.by.length ? result.by.join(', ') : this.tr('Aggregate all documents');
+        elements.push({ name: this.tr('Aggregate result stats', { by, n: result.groups?.length ?? 0 }), element: result.groups || [] });
+        break;
+      }
+      case 'pipeline':
+        (Array.isArray(result.results) ? result.results : []).forEach((row: any, i: number) => {
+          const isObject = row !== null && typeof row === 'object' && !Array.isArray(row);
+          const { _collection, ...data } = isObject ? row : { value: row };
+          const id = data._id === undefined ? `#${i + 1}` : typeof data._id === 'object' ? JSON.stringify(data._id) : String(data._id);
+          elements.push({ name: id, element: data, collection: typeof _collection === 'string' ? label(_collection) : undefined });
+        });
+        break;
+      default:
+        console.warn("showAggregateResult(): not the answer of an aggregation:", result);
+    }
+    if (result?.hasMore)
+      this.createToastr('warning', this.tr('Aggregate more title'), this.tr(result.type === 'pipeline' ? 'Aggregate more pipeline' : 'Aggregate more'));
+    this.extractedElements = elements;
+    this.sendData();
+  }
+
   private setHasMoreResults(more: boolean): void {
     if (more !== this.hasMoreResults) {
       this.hasMoreResults = more;
@@ -1078,8 +1257,10 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
     if (this.mode === "Query GraphQL")
       return this.beopenAPI.buildGraphqlRequest(this.graphqlText, this.visibility);
     const all = (this.mode === "Advanced search" || this.mode === "Simple search") && this.snippetFindAll;
-    const page = this.mode === "Advanced search" ? { limit: this.beopenAPI.advancedSearchPageSize(), skip: 0 } : undefined;
-    return this.beopenAPI.buildQueryRequest(this.mode, this.searchValue(all), this.buildMongoQuery(all), this.sqlQuery, this.visibility, this.type, page, this.collectionsFor(), this.unwrapOptions);
+    // an incomplete aggregation in the form: the request without it
+    const advanced = this.advancedRequest.options;
+    const page = this.mode === "Advanced search" && !advanced?.aggregate ? { limit: this.beopenAPI.advancedSearchPageSize(), skip: 0 } : undefined;
+    return this.beopenAPI.buildQueryRequest(this.mode, this.searchValue(all), this.buildMongoQuery(all), this.sqlQuery, this.visibility, this.type, page, this.collectionsFor(), this.unwrapOptions, advanced);
   }
 
   /** Simple search text: none for "Find all" (the backend then returns everything the user may see). */

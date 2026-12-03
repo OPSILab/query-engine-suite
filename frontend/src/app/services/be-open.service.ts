@@ -76,6 +76,36 @@ export interface ResultFields {
   paths: string[];
 }
 
+/**
+ * Advanced search: what to have instead of the list of documents (Query-Engine services/aggregate.js, body.aggregate):
+ *  - count: { type, total, collections: { <collection>: n } }
+ *  - distinct: the values of a field with how many times each one is there: { type, field, values: [{ value, count }], hasMore }
+ *  - stats: the documents grouped by fields, with their count and sum / avg / min / max of fields:
+ *    { type, by, measures, groups: [{ <field>: ..., count, "avg(value)": ... }], hasMore }
+ *  - pipeline: an aggregation pipeline of MongoDB after the search (only if the Query-Engine allows it):
+ *    { type, results: [...], hasMore }
+ * Not with page, unwrap, the fields of the results or sort (they are for the list of documents).
+ */
+export type AggregateType = 'count' | 'distinct' | 'stats' | 'pipeline';
+export type AggregateOp = 'sum' | 'avg' | 'min' | 'max';
+export type Aggregation =
+  | { type: 'count' }
+  | { type: 'distinct'; field: string; sort?: 'count' | 'value'; limit?: number }
+  | { type: 'stats'; by: string[]; measures: { op: AggregateOp; field: string }[]; sort?: { by: string; order: 'asc' | 'desc' }; limit?: number }
+  | { type: 'pipeline'; stages: any[] };
+
+/** Advanced search sort of the documents (body.sort): at most 3 fields, then _id. */
+export interface SortField {
+  field: string;
+  order: 'asc' | 'desc';
+}
+
+/** Advanced search options of the body besides the filters: sort of the documents, or an aggregation instead. */
+export interface AdvancedOptions {
+  sort?: SortField[];
+  aggregate?: Aggregation;
+}
+
 export interface ResultsPage {
   limit: number;
   skip: number | Record<string, number>;
@@ -232,6 +262,12 @@ export class BeopenAPIService {
    * suggestionsMaxResults). Unknown until getCollections() answers, or with an older Query-Engine: then not capped.
    */
   queryEngineLimits: { advancedSearch?: number; suggestions?: number } = {};
+  /**
+   * The aggregations the Query-Engine offers to the Advanced search (GET /api/collections "aggregations": count,
+   * distinct, stats, and pipeline if allowed). [] until getCollections() answers, or with an older Query-Engine (no
+   * aggregations and no sort: the frontend offers neither).
+   */
+  aggregationTypes: AggregateType[] = [];
 
   constructor(private http: HttpClient, private configService: ConfigService) {
     this.apiBaseUrl = this.configService.getSettings("beopenApiBaseUrl");
@@ -268,9 +304,10 @@ export class BeopenAPIService {
     type: string,
     page?: ResultsPage,
     collections?: string[],
-    unwrap?: UnwrapOptions
+    unwrap?: UnwrapOptions,
+    advanced?: AdvancedOptions
   ): Observable<any> {
-    const request = this.buildQueryRequest(mode, value, mongoQuery, sqlQuery, visibility, type, page, collections, unwrap);
+    const request = this.buildQueryRequest(mode, value, mongoQuery, sqlQuery, visibility, type, page, collections, unwrap, advanced);
     return request ? this.send(request) : undefined;
   }
 
@@ -282,6 +319,8 @@ export class BeopenAPIService {
    * unwrap: Advanced search only, options in the query string. The filters go in the body only (mongoQuery): the
    * Query-Engine reads them there (it also merges those of the query string, for older clients); the query string
    * carries the file type (format) and the unwrap / fields options, which it reads only there.
+   * advanced: Advanced search only, in the body: the sort of the documents, or an aggregation instead of them (then
+   * without page, unwrap and fields).
    */
   public buildQueryRequest(
     mode: string,
@@ -292,7 +331,8 @@ export class BeopenAPIService {
     type: string,
     page?: ResultsPage,
     collections?: string[],
-    unwrap?: UnwrapOptions
+    unwrap?: UnwrapOptions,
+    advanced?: AdvancedOptions
   ): QueryRequest | undefined {
     const url = `${this.queryEngineBaseUrl}/api/query`;
     switch (mode) {
@@ -305,7 +345,8 @@ export class BeopenAPIService {
           if (unwrap.path) params["unwrapPath"] = unwrap.path;
         }
         if (unwrap?.fields?.paths.length) params[unwrap.fields.mode] = unwrap.fields.paths.join(",");
-        return { method: "POST", url, params, headers: { visibility }, body: { mongoQuery, ...(page ? { page } : {}), ...(collections ? { collections } : {}) } };
+        const extra = advanced?.aggregate ? { aggregate: advanced.aggregate } : advanced?.sort?.length ? { sort: advanced.sort } : {};
+        return { method: "POST", url, params, headers: { visibility }, body: { mongoQuery, ...(page ? { page } : {}), ...(collections ? { collections } : {}), ...extra } };
       }
       case "Query SQL":
         return { method: "POST", url, params: {}, headers: { visibility }, body: { query: sqlQuery } };
@@ -418,6 +459,8 @@ export class BeopenAPIService {
     return firstValueFrom(this.http.get<any>(`${this.queryEngineBaseUrl}/api/collections`))
       .then(res => {
         this.queryEngineLimits = { advancedSearch: positive(res?.limits?.advancedSearch), suggestions: positive(res?.limits?.suggestions) };
+        const known: AggregateType[] = ['count', 'distinct', 'stats', 'pipeline'];
+        this.aggregationTypes = Array.isArray(res?.aggregations) ? known.filter(type => res.aggregations.includes(type)) : [];
         return res;
       })
       .then(res => (Array.isArray(res?.collections) ? res.collections : [])

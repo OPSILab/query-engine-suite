@@ -252,82 +252,226 @@
             }
           </div>
         </div>
-        <!-- the arrays of the results, one result per element (Query-Engine ?unwrap=true) -->
-        <div>
-          <div class="ds-field-row">
-            <label class="ds-field-label">{{ 'Unwrap' | translate }}</label>
-            <button
-              type="button"
-              [dsTooltip]="'Unwrap info' | translate"
-              class="ds-icon-button"
-              aria-label="Info"
-              >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>
-            </button>
-          </div>
-          <div class="ds-pills">
-            <button
-              type="button"
-              class="ds-pill ds-pill--check"
-              [class.ds-pill--active]="unwrap"
-              [attr.aria-pressed]="unwrap"
-              (click)="toggleUnwrap()"
-            >{{ 'Unwrap arrays' | translate }}</button>
-            <button
-              type="button"
-              class="ds-pill ds-pill--check"
-              [class.ds-pill--active]="unwrap && unwrapOnlyArrayOfObjects"
-              [attr.aria-pressed]="unwrap && unwrapOnlyArrayOfObjects"
-              [disabled]="!unwrap"
-              (click)="toggleUnwrapOnlyArrayOfObjects()"
-            >{{ 'Only arrays of objects' | translate }}</button>
-            <input
-              class="ds-input ds-mono ds-unwrap-path"
-              type="text"
-              [(ngModel)]="unwrapPath"
-              (ngModelChange)="refreshSnippet()"
-              [ngModelOptions]="{ standalone: true }"
-              [disabled]="!unwrap"
-              [placeholder]="'Unwrap path' | translate"
-              [attr.aria-label]="'Unwrap path' | translate"
-              [title]="'Unwrap path info' | translate"
-            />
-          </div>
-        </div>
-        <!-- the fields of the results (Query-Engine ?select / ?extract / ?narrow) -->
-        <div>
-          <div class="ds-field-row">
-            <label class="ds-field-label" for="ds-fields-paths">{{ 'Result fields' | translate }}</label>
-            <button
-              type="button"
-              [dsTooltip]="'Result fields info' | translate"
-              class="ds-icon-button"
-              aria-label="Info"
-              >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>
-            </button>
-          </div>
-          <div class="ds-pills">
-            @for (m of fieldsModes; track m) {
+        <!-- the output: the documents (and their sort), or an aggregation of the documents found instead (Query-Engine
+             body.sort / body.aggregate); offered only by a Query-Engine that has them -->
+        @if (outputs.length) {
+          <div>
+            <div class="ds-field-row">
+              <label class="ds-field-label">{{ 'Aggregate output' | translate }}</label>
               <button
                 type="button"
-                class="ds-pill"
-                [class.ds-pill--active]="fieldsMode === m"
-                [attr.aria-pressed]="fieldsMode === m"
-                (click)="setFieldsMode(m)"
-              >{{ 'Result fields ' + m | translate }}</button>
+                [dsTooltip]="'Aggregate output info' | translate"
+                class="ds-icon-button"
+                aria-label="Info"
+                >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>
+              </button>
+            </div>
+            <div class="ds-pills">
+              @for (o of outputs; track o) {
+                <button
+                  type="button"
+                  class="ds-pill"
+                  [class.ds-pill--active]="output === o"
+                  [attr.aria-pressed]="output === o"
+                  (click)="setOutput(o)"
+                >{{ 'Aggregate output ' + o | translate }}</button>
+              }
+            </div>
+            @switch (aggregating ? output : 'documents') {
+              @case ('documents') {
+                <div class="ds-pills ds-aggregate-options">
+                  <input
+                    class="ds-input ds-mono ds-aggregate-input"
+                    type="text"
+                    [(ngModel)]="sortText"
+                    (ngModelChange)="refreshSnippet()"
+                    [ngModelOptions]="{ standalone: true }"
+                    [placeholder]="'Aggregate sort' | translate"
+                    [attr.aria-label]="'Aggregate sort' | translate"
+                    [title]="'Aggregate sort info' | translate"
+                  />
+                </div>
+              }
+              @case ('distinct') {
+                <div class="ds-pills ds-aggregate-options">
+                  <input
+                    class="ds-input ds-mono ds-aggregate-input"
+                    type="text"
+                    [(ngModel)]="distinctField"
+                    (ngModelChange)="refreshSnippet()"
+                    [ngModelOptions]="{ standalone: true }"
+                    [placeholder]="'Aggregate distinct field' | translate"
+                    [attr.aria-label]="'Aggregate distinct field' | translate"
+                  />
+                  @for (o of distinctSorts; track o) {
+                    <button
+                      type="button"
+                      class="ds-pill"
+                      [class.ds-pill--active]="distinctSort === o"
+                      [attr.aria-pressed]="distinctSort === o"
+                      (click)="setDistinctSort(o)"
+                    >{{ 'Aggregate distinct sort ' + o | translate }}</button>
+                  }
+                  <ng-container *ngTemplateOutlet="aggregateLimitInput"></ng-container>
+                </div>
+              }
+              @case ('stats') {
+                <div class="ds-pills ds-aggregate-options">
+                  <input
+                    class="ds-input ds-mono ds-aggregate-input"
+                    type="text"
+                    [(ngModel)]="statsBy"
+                    (ngModelChange)="refreshSnippet()"
+                    [ngModelOptions]="{ standalone: true }"
+                    [placeholder]="'Aggregate group by' | translate"
+                    [attr.aria-label]="'Aggregate group by' | translate"
+                  />
+                  <input
+                    class="ds-input ds-mono ds-aggregate-input"
+                    type="text"
+                    [(ngModel)]="statsMeasures"
+                    (ngModelChange)="refreshSnippet()"
+                    [ngModelOptions]="{ standalone: true }"
+                    [placeholder]="'Aggregate measures' | translate"
+                    [attr.aria-label]="'Aggregate measures' | translate"
+                    [title]="'Aggregate measures info' | translate"
+                  />
+                </div>
+                <div class="ds-pills ds-aggregate-options">
+                  <label class="ds-aggregate-label" for="ds-stats-sort">{{ 'Aggregate sort by' | translate }}</label>
+                  <select
+                    id="ds-stats-sort"
+                    class="ds-select ds-mono ds-aggregate-select"
+                    [(ngModel)]="statsSortBy"
+                    (ngModelChange)="refreshSnippet()"
+                    [ngModelOptions]="{ standalone: true }"
+                  >
+                    @for (o of statsSortOptions; track o) {
+                      <option [value]="o">{{ o }}</option>
+                    }
+                  </select>
+                  @for (o of orders; track o) {
+                    <button
+                      type="button"
+                      class="ds-pill"
+                      [class.ds-pill--active]="statsOrder === o"
+                      [attr.aria-pressed]="statsOrder === o"
+                      (click)="setStatsOrder(o)"
+                    >{{ 'Aggregate order ' + o | translate }}</button>
+                  }
+                  <ng-container *ngTemplateOutlet="aggregateLimitInput"></ng-container>
+                </div>
+              }
+              @case ('pipeline') {
+                <textarea
+                  class="ds-input ds-mono ds-aggregate-pipeline"
+                  rows="6"
+                  spellcheck="false"
+                  [(ngModel)]="pipelineText"
+                  (ngModelChange)="refreshSnippet()"
+                  [ngModelOptions]="{ standalone: true }"
+                  [placeholder]="pipelinePlaceholder"
+                  [attr.aria-label]="'Aggregate output pipeline' | translate"
+                  [title]="'Aggregate pipeline info' | translate"
+                ></textarea>
+              }
             }
-            <input
-              id="ds-fields-paths"
-              class="ds-input ds-mono ds-fields-paths"
-              type="text"
-              [(ngModel)]="fieldsPaths"
-              (ngModelChange)="refreshSnippet()"
-              [ngModelOptions]="{ standalone: true }"
-              [placeholder]="'Result fields paths ' + fieldsMode | translate"
-            />
+            <ng-template #aggregateLimitInput>
+              <input
+                class="ds-input ds-aggregate-limit"
+                type="number"
+                min="1"
+                step="1"
+                [(ngModel)]="aggregateLimit"
+                (ngModelChange)="refreshSnippet()"
+                [ngModelOptions]="{ standalone: true }"
+                [placeholder]="'Aggregate limit' | translate"
+                [attr.aria-label]="'Aggregate limit' | translate"
+                [title]="'Aggregate limit info' | translate"
+              />
+            </ng-template>
           </div>
-        </div>
+        }
+        <!-- unwrap and the fields of the results: for the list of documents only -->
+        @if (!aggregating) {
+          <!-- the arrays of the results, one result per element (Query-Engine ?unwrap=true) -->
+          <div>
+            <div class="ds-field-row">
+              <label class="ds-field-label">{{ 'Unwrap' | translate }}</label>
+              <button
+                type="button"
+                [dsTooltip]="'Unwrap info' | translate"
+                class="ds-icon-button"
+                aria-label="Info"
+                >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>
+              </button>
+            </div>
+            <div class="ds-pills">
+              <button
+                type="button"
+                class="ds-pill ds-pill--check"
+                [class.ds-pill--active]="unwrap"
+                [attr.aria-pressed]="unwrap"
+                (click)="toggleUnwrap()"
+              >{{ 'Unwrap arrays' | translate }}</button>
+              <button
+                type="button"
+                class="ds-pill ds-pill--check"
+                [class.ds-pill--active]="unwrap && unwrapOnlyArrayOfObjects"
+                [attr.aria-pressed]="unwrap && unwrapOnlyArrayOfObjects"
+                [disabled]="!unwrap"
+                (click)="toggleUnwrapOnlyArrayOfObjects()"
+              >{{ 'Only arrays of objects' | translate }}</button>
+              <input
+                class="ds-input ds-mono ds-unwrap-path"
+                type="text"
+                [(ngModel)]="unwrapPath"
+                (ngModelChange)="refreshSnippet()"
+                [ngModelOptions]="{ standalone: true }"
+                [disabled]="!unwrap"
+                [placeholder]="'Unwrap path' | translate"
+                [attr.aria-label]="'Unwrap path' | translate"
+                [title]="'Unwrap path info' | translate"
+              />
+            </div>
+          </div>
+          <!-- the fields of the results (Query-Engine ?select / ?extract / ?narrow) -->
+          <div>
+            <div class="ds-field-row">
+              <label class="ds-field-label" for="ds-fields-paths">{{ 'Result fields' | translate }}</label>
+              <button
+                type="button"
+                [dsTooltip]="'Result fields info' | translate"
+                class="ds-icon-button"
+                aria-label="Info"
+                >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>
+              </button>
+            </div>
+            <div class="ds-pills">
+              @for (m of fieldsModes; track m) {
+                <button
+                  type="button"
+                  class="ds-pill"
+                  [class.ds-pill--active]="fieldsMode === m"
+                  [attr.aria-pressed]="fieldsMode === m"
+                  (click)="setFieldsMode(m)"
+                >{{ 'Result fields ' + m | translate }}</button>
+              }
+              <input
+                id="ds-fields-paths"
+                class="ds-input ds-mono ds-fields-paths"
+                type="text"
+                [(ngModel)]="fieldsPaths"
+                (ngModelChange)="refreshSnippet()"
+                [ngModelOptions]="{ standalone: true }"
+                [placeholder]="'Result fields paths ' + fieldsMode | translate"
+              />
+            </div>
+          </div>
+        }
         <div class="ds-filters">
           @for (l of lines; track l; let i = $index) {
             <div class="ds-filter-row">
