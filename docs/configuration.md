@@ -45,6 +45,8 @@ On the same machine, give each its own: `sourceConnectorPort` and `queryEnginePo
 | `queryOptions.advancedSearchMaxResults` | `1000` | highest Advanced search page |
 | `queryOptions.suggestionsMaxResults` | `500` | highest suggestions page |
 | `queryOptions.mongoMaxTimeMS` | `900000` | MongoDB query time limit (504 beyond) |
+| `queryOptions.advancedSearchPipeline` | `"logged"` | [aggregation pipelines](query-engine.html#sort-and-aggregations) of the Advanced search: `"logged"` only with authentication on, `true` always, `false` never |
+| `queryOptions.allowDiskUse` | `false` | Advanced search sorts and aggregations may use the disk of MongoDB beyond its memory limit (100 MB) instead of failing |
 | `cache.keepVersions` | `3` | [versions kept per query](cache.html#pruning-keepversions), active included |
 | `cache.maxDatapoints` | `5000000` | cache size limit; `0`: none |
 | `statusLog.ignoredUrls` / `ignoredPrefixes` | `[]` | [ignored urls](status-log.html#ignored-urls) that cannot be listed again from the frontend |

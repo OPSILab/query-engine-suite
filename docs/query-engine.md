@@ -61,6 +61,50 @@ paths of fields. With `[{ a: 1, source: "https://api/x", b: { c: [1, 2, 3], d: 3
 
 Implementation: `api/services/extract.js`.
 
+### Sort and aggregations
+
+**Sort.** `sort` in the body orders the documents: `[{ "field": "dimensions.time", "order": "desc" }, …]` (or
+`{ "dimensions.time": -1 }`), at most 3 fields, then `_id` as without it, so that the pages follow each other.
+Without an index on the field MongoDB sorts in memory: beyond its limit (100 MB) the request gets 400, unless
+`queryOptions.allowDiskUse` is true.
+
+**Aggregations.** `aggregate` in the body gives, instead of the documents, a summary of **all** the documents the
+search finds (the same filters, file type, collections and visibility), one collection at a time, merged. Not with
+`page`, `unwrap`, `select` / `extract` / `narrow` or `sort` (400): they are for the list of documents.
+
+| `aggregate` | Answer |
+|---|---|
+| `{ "type": "count" }` | `{ type, total, collections: { api: 2, orion: 5 } }` |
+| `{ "type": "distinct", "field": "dimensions.geo", "sort": "count" \| "value", "limit": 100 }` | `{ type, field, values: [{ value, count }], hasMore }`: the values of the field with how many times each one is there; arrays along the path opened, missing and null values left out |
+| `{ "type": "stats", "by": ["dimensions.geo"], "measures": [{ "op": "avg", "field": "value" }], "sort": { "by": "avg(value)", "order": "desc" }, "limit": 100 }` | `{ type, by, measures, groups: [{ "dimensions.geo": "IT", count, "avg(value)" }], hasMore }`: grouped by the fields of `by` (none: one group of all), with the count and `sum` / `avg` (of the numbers), `min` / `max` (of the values); sorted by count (default), a field of `by` or a measure |
+| `{ "type": "pipeline", "stages": [ … ] }` | `{ type, results, hasMore }`: an aggregation pipeline of MongoDB run after the search, each result with `_collection` |
+
+- `limit`: 1 to `advancedSearchMaxResults`, default 100. Each collection gives at most `advancedSearchMaxResults`
+  values or groups: with more collections and more than that in one of them the merge may miss some
+  (`GROUPS_TRUNCATED` warning).
+- Date filters: exact, as in the list of documents. MongoDB is asked for the wider range (see
+  [Date filters](#date-filters)), then a stage checks the dates of the documents found as the Query-Engine does
+  (`dateFilter.mongoDateCondition`: BSON Date, `YYYY-MM-DD`, with a time, `Z` or an offset, without zone in the time
+  zone of the Query-Engine). Only a path with an index (`data.0.created`) cannot be checked so: the wider range is
+  counted (the day before the range and up to two days after it), with a `DATE_FILTER_APPROXIMATE` warning. A text
+  that only JavaScript reads as a date (an impossible day such as `02-30`, an offset without minutes) never matches
+  here.
+- **Pipeline.** Its first stage is always the `$match` of the search and of the visibility (added by the
+  Query-Engine), its last a `$limit` (`advancedSearchMaxResults` per collection, `RESULTS_TRUNCATED` beyond). Only
+  these stages: `$match`, `$project`, `$addFields` / `$set`, `$unset`, `$unwind`, `$group`, `$sort`, `$limit`, `$skip`,
+  `$count`, `$sortByCount`, `$bucket`, `$bucketAuto`, `$facet`, `$replaceRoot` / `$replaceWith`, `$sample`,
+  `$setWindowFields`, `$densify`, `$fill`. Never, at any depth: what writes (`$out`, `$merge`), reads other
+  collections (`$lookup`, `$graphLookup`, `$unionWith`), runs code (`$function`, `$accumulator`, `$where`) or tells
+  about the server (`$currentOp`, `$collStats`, `$indexStats`, `$$USER_ROLES`…): 400 before anything is run. An
+  invalid pipeline for MongoDB: 400 with its message. `queryOptions.advancedSearchPipeline`: `"logged"` (default: only
+  with authentication on), `true` (also with `disableAuth`), `false` (never, 403).
+- Every aggregation is stopped by `mongoMaxTimeMS` (504); grouping or sorting beyond the memory of MongoDB: 400,
+  unless `queryOptions.allowDiskUse`.
+- `GET /api/collections` lists the aggregations offered (`aggregations`: count, distinct, stats, and pipeline if
+  allowed): the frontend offers only those.
+
+Implementation: `api/services/aggregate.js`, `service.aggregateQuery`.
+
 ### Date filters
 
 A filter of type **Date** in the Advanced search sends `{ "$gte": <from>, "$lt": <to> }` (ISO strings, UTC) for its
@@ -100,6 +144,8 @@ A request without `collections` (older clients) searches the default ones.
 | `suggestionsMaxResults` (500) | highest page size of the keys / values / entries suggestions |
 | `graphQLDefaultLimit` / `graphQLMaxLimit` | documents returned by GraphQL sources without / with a limit |
 | `mongoMaxTimeMS` (900000) | MongoDB stops a query after this time; the request gets 504 |
+| `advancedSearchPipeline` (`"logged"`) | aggregation pipelines of the Advanced search: only with authentication on, `true` always, `false` never |
+| `allowDiskUse` (`false`) | sorts and aggregations may use the disk of MongoDB beyond its memory limit, instead of failing |
 
 There is no limit on the total: a client reads every result page by page, see
 [Advanced search paging](advanced-search-paging.html).
