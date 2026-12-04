@@ -65,13 +65,19 @@ export class AutocompleteComponent implements AfterViewInit, OnDestroy {
   // The panel is position: fixed, so it doesn't add to the page height: near the bottom of a short page
   // it used to run past the viewport with no way to scroll to its end. Now its height is clamped to the
   // space left in the viewport (keeping a visible margin), it opens upwards when below there's almost no
-  // room, and while any dropdown is open the page gets extra room at the bottom (body.ds-dropdown-open
-  // in styles.scss) so it can be scrolled up to give the panel more space.
+  // room, and the page gets extra room at the bottom (ds-dropdown-room in styles.scss) so it can be
+  // scrolled up to give the panel more space - only when the panel needs it (decided when it opens: too
+  // little space below the field, and the page can't be scrolled enough). Added at every opening, that
+  // room made the page 500px taller under a field in the middle of the screen, and Chrome sometimes
+  // scrolled the page into it (the form moved up, an empty area below) until the next scroll or click.
   private static readonly PANEL_MAX_HEIGHT = 260;
   private static readonly PANEL_GAP = 4;           // between input and panel
   private static readonly VIEWPORT_MARGIN = 16;    // between panel and viewport edge
   private static readonly MIN_PANEL_HEIGHT = 120;  // below this, open upwards if there's more room there
   private static openDropdowns = 0;                // shared by every instance (key + value fields, all rows)
+  private static roomDropdowns = 0;                // open dropdowns that asked for the extra room
+  static readonly ROOM = 500;                      // the height of the extra room (styles.scss)
+  private needsRoom = false;
   private static readonly MAX_ROWS = 6;            // the field grows with long values up to this many lines
 
   // Grows the field (a textarea) to show the whole value, up to MAX_ROWS lines - beyond that it
@@ -221,10 +227,15 @@ export class AutocompleteComponent implements AfterViewInit, OnDestroy {
   }
 
   private openDropdown(): void {
-    if (!this.dropdownOpen)
+    const opening = !this.dropdownOpen;
+    if (opening)
       AutocompleteComponent.setOpenDropdowns(+1);
     this.dropdownOpen = true;
     this.updatePanelPosition();
+    if (opening && this.panelRoomNeeded()) {
+      this.needsRoom = true;
+      AutocompleteComponent.setRoomDropdowns(+1);
+    }
     this.cdr.markForCheck();
   }
 
@@ -232,7 +243,33 @@ export class AutocompleteComponent implements AfterViewInit, OnDestroy {
     if (this.dropdownOpen) {
       this.dropdownOpen = false;
       AutocompleteComponent.setOpenDropdowns(-1);
+      this.releaseRoom();
       this.cdr.markForCheck();
+    }
+  }
+
+  /**
+   * The panel would be cut (less than its full height below the field) and the page can't be scrolled
+   * enough to give it that space: the extra room is needed. The room already there (another dropdown)
+   * doesn't count as scrollable page.
+   */
+  private panelRoomNeeded(): boolean {
+    if (!this.input || typeof window === 'undefined' || typeof document === 'undefined')
+      return false;
+    const C = AutocompleteComponent;
+    const rect = this.input.nativeElement.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom - C.PANEL_GAP - C.VIEWPORT_MARGIN;
+    if (spaceBelow >= C.PANEL_MAX_HEIGHT)
+      return false;
+    const room = C.roomDropdowns > 0 ? C.ROOM : 0;
+    const scrollable = document.documentElement.scrollHeight - room - window.innerHeight - window.scrollY;
+    return spaceBelow + Math.max(0, scrollable) < C.PANEL_MAX_HEIGHT;
+  }
+
+  private releaseRoom(): void {
+    if (this.needsRoom) {
+      this.needsRoom = false;
+      AutocompleteComponent.setRoomDropdowns(-1);
     }
   }
 
@@ -241,6 +278,7 @@ export class AutocompleteComponent implements AfterViewInit, OnDestroy {
     if (this.dropdownOpen) {
       this.dropdownOpen = false;
       AutocompleteComponent.setOpenDropdowns(-1);
+      this.releaseRoom();
     }
   }
 
@@ -250,6 +288,44 @@ export class AutocompleteComponent implements AfterViewInit, OnDestroy {
     AutocompleteComponent.openDropdowns = Math.max(0, AutocompleteComponent.openDropdowns + delta);
     if (typeof document !== 'undefined')
       document.body.classList.toggle('ds-dropdown-open', AutocompleteComponent.openDropdowns > 0);
+  }
+
+  // The extra room at the bottom of the page (styles.scss), on <html> too: while it is there, the page
+  // isn't scroll-anchored (overflow-anchor: none), so the browser doesn't move it when the room comes or goes.
+  private static setRoomDropdowns(delta: number): void {
+    const before = AutocompleteComponent.roomDropdowns;
+    AutocompleteComponent.roomDropdowns = Math.max(0, before + delta);
+    if (typeof document === 'undefined')
+      return;
+    const on = AutocompleteComponent.roomDropdowns > 0;
+    if (on && !before)
+      AutocompleteComponent.keepScroll();
+    document.body.classList.toggle('ds-dropdown-room', on);
+    document.documentElement.classList.toggle('ds-dropdown-room', on);
+  }
+
+  // The room only makes the page taller below what is on screen: nothing should move. Should the browser
+  // scroll anyway in the next frames (as seen in Chrome: the page at the end of the room), the scroll goes
+  // back where it was - unless the user scrolled meanwhile (wheel, touch, keys, the scrollbar).
+  private static keepScroll(): void {
+    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function')
+      return;
+    const x = window.scrollX, y = window.scrollY;
+    let userScrolled = false;
+    const events = ['wheel', 'touchmove', 'keydown', 'mousedown'];
+    const mark = () => userScrolled = true;
+    events.forEach(event => window.addEventListener(event, mark, { passive: true, capture: true }));
+    const restore = () => {
+      if (!userScrolled && (window.scrollY !== y || window.scrollX !== x))
+        window.scrollTo(x, y);
+    };
+    window.requestAnimationFrame(() => {
+      restore();
+      window.requestAnimationFrame(() => {
+        restore();
+        events.forEach(event => window.removeEventListener(event, mark, { capture: true }));
+      });
+    });
   }
 
   private updatePanelPosition(): void {

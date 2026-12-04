@@ -490,15 +490,21 @@ html, body {
   margin: 0;
 }
 
-// While an autocomplete dropdown is open (AutocompleteComponent toggles this class), the page gets
-// extra room at the bottom, so it can be scrolled up even when it's short and the dropdown - which is
-// position: fixed and doesn't count towards the page height - is near the bottom of the screen.
-// A pseudo-element rather than padding: body has height: 100% and (via Bootstrap's reboot) box-sizing:
-// border-box, so its own padding would stay inside that height instead of extending the page.
-body.ds-dropdown-open::after {
+// While an autocomplete dropdown that needs it is open (AutocompleteComponent toggles this class: near the
+// bottom of the screen, on a page that can't be scrolled enough), the page gets extra room at the bottom, so
+// it can be scrolled up to give the dropdown - position: fixed, it doesn't count towards the page height -
+// more space. A pseudo-element rather than padding: body has height: 100% and (via Bootstrap's reboot)
+// box-sizing: border-box, so its own padding would stay inside that height instead of extending the page.
+// 500px: AutocompleteComponent.ROOM. Meanwhile no scroll anchoring: the browser must not move the page
+// when the room comes or goes.
+body.ds-dropdown-room::after {
   content: '';
   display: block;
   height: 500px;
+}
+
+html.ds-dropdown-room {
+  overflow-anchor: none;
 }
 
 // Scrollbars everywhere (inherited): a grey thumb from the palette on a

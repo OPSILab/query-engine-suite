@@ -293,6 +293,28 @@ describe('dropdown', () => {
     expect(document.body.classList.contains('ds-dropdown-open')).toBe(false);
   });
 
+  it('the extra room at the bottom of the page only when the panel needs it, until it closes', () => {
+    const room = () => document.body.classList.contains('ds-dropdown-room') && document.documentElement.classList.contains('ds-dropdown-room');
+    // plenty of space below the field: no room (the page doesn't change height)
+    const middle = create('key');
+    vi.spyOn(middle.textarea, 'getBoundingClientRect').mockReturnValue({ top: 100, bottom: 130, left: 10, width: 200 } as DOMRect);
+    middle.comp.onFocus();
+    expect(document.body.classList.contains('ds-dropdown-open')).toBe(true);
+    expect(room()).toBe(false);
+    middle.comp.closeDropdown();
+    // near the bottom of a page that can't be scrolled: the room, until the dropdown closes
+    const bottom = create('value');
+    vi.spyOn(bottom.textarea, 'getBoundingClientRect').mockReturnValue({ top: window.innerHeight - 60, bottom: window.innerHeight - 30, left: 10, width: 200 } as DOMRect);
+    bottom.comp.onFocus();
+    expect(room()).toBe(true);
+    bottom.comp.onInputEvent(); // typing: still the same opening
+    bottom.comp.closeDropdown();
+    expect(room()).toBe(false);
+    bottom.comp.onFocus();
+    bottom.comp.ngOnDestroy();
+    expect(room()).toBe(false);
+  });
+
   it('opens upwards near the bottom of the viewport', () => {
     const { comp, textarea } = create('key');
     vi.spyOn(textarea, 'getBoundingClientRect').mockReturnValue({ top: window.innerHeight - 60, bottom: window.innerHeight - 30, left: 10, width: 200 } as DOMRect);
