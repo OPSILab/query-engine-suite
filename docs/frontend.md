@@ -31,12 +31,24 @@ user and password dropped from the urls and the values of the credential-like qu
 **Links to a search.** `/?key=source&value=<url-encoded value>` opens the Advanced search with that filter filled in
 (repeat `key` / `value` for more filters). The search starts when the user presses *Apply query*.
 
+**Filters of the Advanced search.** Value types: *String* (equal), *Number* (min / max), *One of* (comma-separated
+values), *Not equal*, *Contains*, *Starts with* (any case), *Date* (a range), *Exists*, *Missing*. *Filters*: *All*
+(every filter) or *At least one*; *Same element of* an array (e.g. `data`): its filters on the same element. See
+[Other filters](query-engine.html#other-filters-at-least-one-filter-same-element).
+
 **Result of the Advanced search.** With a Query-Engine that offers them, the *Result* pills choose what the search
 gives: *Documents* (page by page, with an optional sort: `-dimensions.time, value`, a `-` or `desc` for descending),
 or instead a summary of all the documents found: *Count*, *Distinct values* of a field, *Statistics* (group by fields,
-measures such as `avg(value), max(value)`, sort and limit), *Pipeline* (a JSON list of MongoDB stages, only if the
-Query-Engine allows it). Count, distinct values and statistics are one table; *Unwrap* and *Fields of the results*
-are for the documents only. See [Sort and aggregations](query-engine.html#sort-and-aggregations).
+also by period of a date field - `created:day`, `:week`, `:month`, `:year`, in the time zone of the browser - measures
+such as `avg(value), max(value), stdDev(value), distinct(geo)`, sort and limit), *Fields* (which fields the documents
+have, how many and of which types), *Sample* (documents at random), *Pipeline* (a JSON list of MongoDB stages, only
+if the Query-Engine allows it). Count, distinct values, statistics and fields are one table; *Unwrap* and *Fields of
+the results* are for the documents only. See [Sort and aggregations](query-engine.html#sort-and-aggregations).
+
+**Download.** *Download CSV / JSON*, above the results: the results on screen (with *Load more results*, the pages
+loaded so far). JSON: the list of the documents (with `_collection`), or the table of an aggregation. CSV: one row
+per document or per row of a table, the nested fields as dotted columns (`dimensions.geo`), arrays of values joined
+with `; `; UTF-8 for Excel.
 
 **Notices for the visitors.** `notices` in `config.json`, read when the page is opened (no rebuild):
 
@@ -80,7 +92,17 @@ language of the site, else English); `level` `"info"` (blue) or `"warning"` (yel
 
 A filter is one of the value types of the Advanced search: `{ key, value }` a value (String); `{ key, from, to }` a date
 range (Date: from included, to excluded, one bound is enough; `YYYY-MM-DD` or a date and time; UTC unless
-`"utc": false`, the time zone of the browser); `{ key, "exists": true }` the field is there, any value (Exists).
+`"utc": false`, the time zone of the browser); `{ key, "exists": true }` the field is there, any value (Exists);
+`{ key, "exists": false }` it is not (Missing); `{ key, "min", "max" }` a range of numbers (Number); `{ key, "in":
+["IT", "FR"] }` (or `"IT, FR"`, One of); `{ key, "not" }` (Not equal); `{ key, "contains" }`, `{ key, "startsWith" }`.
+
+`result`, `match`, `sameElement` (optional): what the button sets besides the filters, as the **Result** and **Filters**
+rows: `"result": { "type": "stats", "by": ["created:day"], "measures": ["avg(value)"], "sort": "created:day",
+"order": "asc", "limit": 31 }` - `type` `documents` (with `sort`: `"-created, value"` or a list), `count`, `distinct`
+(`field`, `sort` `count` / `value`, `limit`), `stats` (`by`, `measures`, `sort`, `order`, `limit`), `fields`
+(`documents`, `limit`), `sample` (`size`), `pipeline` (`stages`, a list); `"match": "any"` (at least one filter);
+`"sameElement": "data"`. A button without them sets the documents, every filter and no same element; it is green only
+while the form has its own.
 
 `fields` (optional): the fields of the results of the button, as the **Fields of the results** row of the
 Advanced search - `mode` `select`, `extract` or `narrow`, `paths` a list (or a comma-separated text) of dotted paths;

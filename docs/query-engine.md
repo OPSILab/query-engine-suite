@@ -29,6 +29,29 @@ whatever its value. The frontend sends `{ "$exists": true }` for the key (as tex
 Query-Engine), with the file type as for the other filters: a top-level field, a field of the JSON or CSV rows, a
 property of a GeoJSON feature. `{ "$exists": false }` (the field is missing) is accepted by the API too.
 
+### Other filters, at least one filter, same element
+
+The other value types of the frontend send MongoDB read operators for their key, as text (the Query-Engine parses them
+and allows only read operators, `api/services/queryGuards.js`):
+
+| Value type | Sent |
+|---|---|
+| Number | `{ "$gte": 10, "$lte": 100 }` (one bound is enough; numbers only) |
+| One of | `{ "$in": ["IT", "FR", "2020", 2020] }` (a value that is a number: also as a number) |
+| Not equal | `{ "$ne": "ok" }`, or `{ "$nin": ["500", 500] }` for a number |
+| Contains / Starts with | `{ "$regex": "<text, special characters escaped>", "$options": "i" }` (`^` first for Starts with) |
+| Missing | `{ "$exists": false }` |
+
+**At least one filter.** `"match": "any"` in the body: the documents that match **one** of the filters (default
+`"all"`: every one). Each filter is looked for as with its file type alone; the date filters are then checked exactly
+by MongoDB (`dateFilter.mongoDateCondition`), also in the list of documents; a date filter with an index in its path:
+400. With unwrap, the rows are not filtered by the date filters (a document may be found by another filter).
+
+**Same element.** `"sameElement": "data"` in the body: the filters on `data.<field>` (not the date filters) must hold
+on the **same element** of the array `data` (`{ data: { $elemMatch: { … } } }`), not on different ones: `data.status`
+error and `data.code` 500 in the same row. With the JSON / CSV file types, inside the rows as the other fields; not
+with GeoJSON (400). Both options apply to the aggregations too.
+
 ### Fields of the results: select, extract, narrow
 
 Three options of the Advanced search (the **Fields of the results** row of the frontend), one per request, with dotted
@@ -76,7 +99,9 @@ search finds (the same filters, file type, collections and visibility), one coll
 |---|---|
 | `{ "type": "count" }` | `{ type, total, collections: { api: 2, orion: 5 } }` |
 | `{ "type": "distinct", "field": "dimensions.geo", "sort": "count" \| "value", "limit": 100 }` | `{ type, field, values: [{ value, count }], hasMore }`: the values of the field with how many times each one is there; arrays along the path opened, missing and null values left out |
-| `{ "type": "stats", "by": ["dimensions.geo"], "measures": [{ "op": "avg", "field": "value" }], "sort": { "by": "avg(value)", "order": "desc" }, "limit": 100 }` | `{ type, by, measures, groups: [{ "dimensions.geo": "IT", count, "avg(value)" }], hasMore }`: grouped by the fields of `by` (none: one group of all), with the count and `sum` / `avg` (of the numbers), `min` / `max` (of the values); sorted by count (default), a field of `by` or a measure |
+| `{ "type": "stats", "by": ["dimensions.geo", "created:month"], "measures": [{ "op": "avg", "field": "value" }], "sort": { "by": "avg(value)", "order": "desc" }, "limit": 100, "timezone": "Europe/Rome" }` | `{ type, by, measures, groups: [{ "dimensions.geo": "IT", "created:month": "2026-11", count, "avg(value)" }], hasMore }`: grouped by the fields of `by` (none: one group of all), with the count and `sum` / `avg` / `stdDev` (population, of the numbers), `min` / `max` (of the values), `distinct` (how many different values); sorted by count (default), a field of `by` or a measure. A field of `by` with `:day`, `:week`, `:month`, `:year` (or `{ "field", "period" }`): its value read as a date (as the date filters) and grouped by that period (`2026-11-16`, `2026-W47` ISO week, `2026-11`, `2026`) in `timezone` (default UTC); not a date: `null` |
+| `{ "type": "fields", "documents": 10000, "limit": 100 }` | `{ type, documents, sampled, fields: [{ path, count, types: { string: 12, number: 3 } }], hasMore }`: the fields of the documents found (the first `documents` of each collection, at most 100000; `sampled`: there may be more), with how many documents have each one and with which types (the numbers as `number`); through objects and arrays, 8 levels; sorted by count |
+| `{ "type": "sample", "size": 20 }` | `{ type, results }`: `size` documents found at random (`$sample` in each collection, merged and shuffled), each with `_collection` |
 | `{ "type": "pipeline", "stages": [ … ] }` | `{ type, results, hasMore }`: an aggregation pipeline of MongoDB run after the search, each result with `_collection` |
 
 - `limit`: 1 to `advancedSearchMaxResults`, default 100. Each collection gives at most `advancedSearchMaxResults`
