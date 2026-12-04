@@ -1448,7 +1448,9 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
           const value = String(l.value ?? '');
           if (l.key && value) mongoQuery[l.key] = JSON.stringify({ $regex: (l.type == "Starts with" ? '^' : '') + QueryEngineComponent.escapeRegex(value), $options: 'i' });
         }
-        else mongoQuery[l.key] = l.value;
+        // String: a line without a key or without a value is no filter (an empty line used to send { "": "" },
+        // and a key alone { key: "" }: both found nothing). The documents with a field: Exists.
+        else if (l.key && l.value !== undefined && l.value !== null && String(l.value) !== '') mongoQuery[l.key] = l.value;
       }
     return mongoQuery;
   }

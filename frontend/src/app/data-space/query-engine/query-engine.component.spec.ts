@@ -1326,6 +1326,14 @@ describe('the other filters, at least one filter, same element (Advanced search)
     });
   });
 
+  it('String: an empty line, or a key without a value, is no filter (it used to send { "": "" } and find nothing)', async () => {
+    const { comp, http } = create({ backend: { query: () => [] } });
+    comp.lines = [{ key: '', value: '' }, { key: 'country', value: '', type: 'String' }, { key: 'geo', value: 'IT', type: 'String' }];
+    comp.minioQuery(false);
+    await flush();
+    expect(queries(http.requests)[0].mongoQuery).toEqual({ geo: 'IT' });
+  });
+
   it('at least one filter and same element: sent only to a Query-Engine that has them', async () => {
     const { comp, http, api } = create({ backend: { query: () => ({ results: [], hasMore: false }) } });
     comp.lines = [{ key: 'data.status', value: 'error', type: 'String' }];

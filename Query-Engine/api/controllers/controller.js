@@ -127,6 +127,8 @@ const queryMongo = async (req, res) => {
     const query = req.query.format == "JSON"
         ? { ...JSON.parse(JSON.stringify(req.body.mongoQuery || queryFields)), format: "json+object" }
         : { ...req.body.mongoQuery, ...queryFields }
+    // a filter without a key (an empty line of the form: { "": "" }) is no filter: as it was, it found nothing
+    delete query[""]
     let result
     try {
         // the searched fields: read operators only (no $where, $expr, ...), see queryGuards

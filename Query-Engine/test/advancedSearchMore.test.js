@@ -74,6 +74,14 @@ describe("the filters of the form", () => {
     })
 })
 
+describe("an empty line of the form", () => {
+    test("a filter without a key ({ \"\": \"\" }) is no filter: everything found, in the aggregations too", async () => {
+        assert.deepEqual(names(await search({ "": "" })), ["a", "b", "c", "d", "e"])
+        assert.deepEqual(names(await search({ "": "", geo: "FR" })), ["b"])
+        assert.equal((await search({ "": "" }, { aggregate: { type: "count" } })).body.total, 5)
+    })
+})
+
 describe("at least one filter (match any)", () => {
     test("one or the other; every filter by default", async () => {
         const filters = { geo: "FR", value: json({ $gte: 20 }) }
