@@ -19,15 +19,43 @@ import { DEFAULT_SQL_EXAMPLES, SqlExample } from './sql-editor/sql-editor.compon
 
 /**
  * A filter of a ready search, of the kind of an Advanced search line (its value type):
- * String a value ({ key, value }), Date a range ({ key, from, to, utc }), Exists the field is there ({ key, exists: true }).
+ * String a value ({ key, value }), Date a range ({ key, from, to, utc }), Exists the field is there ({ key, exists: true }),
+ * Missing it is not ({ key, exists: false }), Number a range of numbers ({ key, min, max }), One of a list ({ key, in }:
+ * the values comma-separated in value), Not equal ({ key, not }), Contains ({ key, contains }), Starts with
+ * ({ key, startsWith }): the text in value.
  */
+export type FilterType = 'String' | 'Number' | 'One of' | 'Not equal' | 'Contains' | 'Starts with' | 'Date' | 'Exists' | 'Missing';
 export interface PresetFilter {
   key: string;
-  type: 'String' | 'Date' | 'Exists';
+  type: FilterType;
   value?: string;
   from?: string;
   to?: string;
   utc?: boolean;
+  min?: string;
+  max?: string;
+}
+
+/**
+ * What a ready search sets besides the filters (config.json "result", "match", "sameElement"): the output and its
+ * options, as the form holds them (see QueryEngineComponent.resultState). Without them: the documents, no sort, every
+ * filter, no same element.
+ */
+export interface ResultState {
+  output: 'documents' | AggregateType;
+  sortText: string;
+  distinctField: string;
+  distinctSort: 'count' | 'value';
+  aggregateLimit: number | null;
+  statsBy: string;
+  statsMeasures: string;
+  statsSortBy: string;
+  statsOrder: 'asc' | 'desc';
+  pipelineText: string;
+  fieldsDocuments: number | null;
+  sampleSize: number | null;
+  matchAny: boolean;
+  sameElement: string;
 }
 
 /**
@@ -40,6 +68,8 @@ export interface PresetSearch {
   fields?: ResultFields;
   /** The group of the button (the layouts cards / groups / expand); none: the "Other searches" group. */
   group?: string;
+  /** The output and the filter options it sets (config.json "result", "match", "sameElement"); none: the defaults. */
+  result?: ResultState;
 }
 
 /**
@@ -114,7 +144,9 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
   userRoles: string[] = [];
   types: string[] = ["CSV", "JSON", "GeoJSON"];
   // Exists: the documents that have the field (any value), a key and no value ({ $exists: true } to the Query-Engine)
-  valueTypes: string[] = ["String", "Date", "Exists"];
+  // Number: a range of numbers; One of: comma-separated values ($in); Not equal; Contains / Starts with (any case);
+  // Missing: the documents without the field ({ $exists: false }). See buildMongoQuery.
+  valueTypes: FilterType[] = ["String", "Number", "One of", "Not equal", "Contains", "Starts with", "Date", "Exists", "Missing"];
   email: string | null = null;
 
   @Input() visibility!: string;
@@ -215,6 +247,13 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
   statsOrder: 'asc' | 'desc' = 'desc';
   // pipeline: a JSON list of stages
   pipelineText = '';
+  // fields: at most so many documents per collection (empty: the default of the Query-Engine); sample: how many
+  fieldsDocuments: number | null = null;
+  sampleSize: number | null = null;
+  // the filters: every one (default) or at least one (body.match "any"); sameElement: the filters on <path>.<...> on
+  // the same element of the array at that path (body.sameElement). A Query-Engine with them: see supportsFilterOptions
+  matchAny = false;
+  sameElement = '';
   readonly distinctSorts: ('count' | 'value')[] = ['count', 'value'];
   readonly pipelinePlaceholder = '[\n  { "$match": { "value": { "$gt": 0 } } },\n  { "$group": { "_id": "$dimensions.geo", "total": { "$sum": "$value" } } },\n  { "$sort": { "total": -1 } }\n]';
   readonly orders: ('asc' | 'desc')[] = ['asc', 'desc'];
@@ -223,6 +262,23 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
   get outputs(): ('documents' | AggregateType)[] {
     const types = this.beopenAPI.aggregationTypes;
     return types.length ? ['documents', ...types] : [];
+  }
+
+  /** The Query-Engine has match / sameElement (the same version that offers the fields of the documents). */
+  get supportsFilterOptions(): boolean {
+    return this.beopenAPI.aggregationTypes.includes('fields');
+  }
+
+  setMatchAny(any: boolean): void {
+    this.matchAny = any;
+    this.refreshSnippet();
+  }
+
+  /** match / sameElement of the form, for the request (nothing with an older Query-Engine). */
+  private get filterOptions(): AdvancedOptions {
+    if (this.mode !== 'Advanced search' || !this.supportsFilterOptions) return {};
+    const sameElement = this.sameElement.trim();
+    return { ...(this.matchAny ? { match: 'any' as const } : {}), ...(sameElement ? { sameElement } : {}) };
   }
 
   /** Advanced search with an aggregation instead of the documents (no page, unwrap, fields of the results, sort). */
@@ -267,16 +323,29 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
     }).filter(item => item.field);
   }
 
-  /** "avg(value), max(value)": the measures of the statistics (count is always there: "count" is accepted and left out). */
+  /**
+   * "avg(value), max(value)": the measures of the statistics, sum / avg / min / max / stdDev / distinct (count is always
+   * there: "count" is accepted and left out).
+   */
   static parseMeasures(text: string): { measures: { op: AggregateOp; field: string }[]; invalid?: string } {
     const measures: { op: AggregateOp; field: string }[] = [];
+    const ops: Record<string, AggregateOp> = { sum: 'sum', avg: 'avg', min: 'min', max: 'max', stddev: 'stdDev', distinct: 'distinct' };
     for (const item of QueryEngineComponent.listOf(text)) {
       if (/^count(\s*\(\s*\))?$/i.test(item)) continue;
-      const match = item.match(/^(sum|avg|min|max)\s*\(\s*([^()\s]+)\s*\)$/i);
+      const match = item.match(/^(sum|avg|min|max|stddev|distinct)\s*\(\s*([^()\s]+)\s*\)$/i);
       if (!match) return { measures, invalid: item };
-      measures.push({ op: match[1].toLowerCase() as AggregateOp, field: match[2] });
+      measures.push({ op: ops[match[1].toLowerCase()], field: match[2] });
     }
     return { measures };
+  }
+
+  /** The time zone of the browser: the periods of the statistics (created:day...) are its days. */
+  static browserTimeZone(): string | undefined {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /** What the statistics can be sorted by: count, a field of "group by", a measure. */
@@ -291,6 +360,14 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
    */
   get advancedRequest(): { options?: AdvancedOptions; error?: string } {
     if (this.mode !== 'Advanced search' || !this.outputs.length) return {};
+    const output = this.outputRequest;
+    if (output.error) return output;
+    const options = { ...(output.options || {}), ...this.filterOptions };
+    return Object.keys(options).length ? { options } : {};
+  }
+
+  /** The sort of the documents or the aggregation of the form (see advancedRequest). */
+  private get outputRequest(): { options?: AdvancedOptions; error?: string } {
     const limit = Number.isInteger(this.aggregateLimit) && (this.aggregateLimit as number) > 0 ? { limit: this.aggregateLimit as number } : {};
     switch (this.aggregating ? this.output : 'documents') {
       case 'count':
@@ -304,8 +381,19 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
         const { measures, invalid } = QueryEngineComponent.parseMeasures(this.statsMeasures);
         if (invalid) return { error: this.tr('Aggregate measure invalid', { measure: invalid }) };
         const options = this.statsSortOptions;
-        const by = options.includes(this.statsSortBy) ? this.statsSortBy : 'count';
-        return { options: { aggregate: { type: 'stats', by: QueryEngineComponent.listOf(this.statsBy), measures, sort: { by, order: this.statsOrder }, ...limit } } };
+        const sortBy = options.includes(this.statsSortBy) ? this.statsSortBy : 'count';
+        const by = QueryEngineComponent.listOf(this.statsBy);
+        // a field by period (created:day): the days, weeks... of the browser
+        const zone = by.some(b => /:(day|week|month|year)$/.test(b)) ? QueryEngineComponent.browserTimeZone() : undefined;
+        return { options: { aggregate: { type: 'stats', by, measures, sort: { by: sortBy, order: this.statsOrder }, ...limit, ...(zone ? { timezone: zone } : {}) } } };
+      }
+      case 'fields': {
+        const documents = Number.isInteger(this.fieldsDocuments) && (this.fieldsDocuments as number) > 0 ? { documents: this.fieldsDocuments as number } : {};
+        return { options: { aggregate: { type: 'fields', ...documents, ...limit } } };
+      }
+      case 'sample': {
+        const size = Number.isInteger(this.sampleSize) && (this.sampleSize as number) > 0 ? { size: this.sampleSize as number } : {};
+        return { options: { aggregate: { type: 'sample', ...size } } };
       }
       case 'pipeline': {
         let stages: any;
@@ -490,6 +578,10 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
   presetTitle(preset: PresetSearch): string {
     const describe = (f: PresetFilter): string => {
       if (f.type === 'Exists') return `${f.key}: ${this.tr('Field exists')}`;
+      if (f.type === 'Missing') return `${f.key}: ${this.tr('Field missing')}`;
+      if (f.type === 'Number')
+        return f.min !== undefined && f.max !== undefined ? `${f.min} ≤ ${f.key} ≤ ${f.max}` : f.min !== undefined ? `${f.key} ≥ ${f.min}` : `${f.key} ≤ ${f.max}`;
+      if (f.type !== 'String' && f.type !== 'Date') return `${f.key} ${this.tr('Value type ' + f.type).toLowerCase()} ${f.value}`;
       if (f.type === 'Date') {
         const utc = f.utc ? ' (UTC)' : '';
         if (f.from && f.to) return `${f.key}: ${f.from} → ${f.to}${utc}`;
@@ -498,7 +590,9 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
       return `${f.key} = ${f.value}`;
     };
     const fields = preset.fields ? [`${this.tr('Result fields ' + preset.fields.mode)}: ${preset.fields.paths.join(', ')}`] : [];
-    return [preset.label, ...preset.filters.map(describe), ...fields].join('\n');
+    const r = preset.result;
+    const result = r && r.output !== 'documents' ? [`${this.tr('Aggregate output')}: ${this.tr('Aggregate output ' + r.output)}`] : r?.sortText ? [`${this.tr('Aggregate sort by')}: ${r.sortText}`] : [];
+    return [preset.label, ...preset.filters.map(describe), ...fields, ...result].join('\n');
   }
 
   /**
@@ -510,13 +604,17 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
     const sameFields = preset.fields
       ? this.fieldsMode === preset.fields.mode && paths.join(',') === preset.fields.paths.join(',')
       : !paths.length;
-    return sameFields && this.lines.length === preset.filters.length && preset.filters.every((f, i) => {
+    const sameResult = JSON.stringify(this.currentResultState()) === JSON.stringify(preset.result ?? QueryEngineComponent.resultState());
+    return sameFields && sameResult && this.lines.length === preset.filters.length && preset.filters.every((f, i) => {
       const l = this.lines[i];
       if (l.key !== f.key) return false;
-      if (f.type === 'Exists') return l.type === 'Exists';
+      if (f.type === 'Exists' || f.type === 'Missing') return l.type === f.type;
       if (f.type === 'Date')
         return l.type === 'Date' && (l.from || '') === QueryEngineComponent.dateInput(f.from) && (l.to || '') === QueryEngineComponent.dateInput(f.to) && !!l.utc === !!f.utc;
-      return l.type !== 'Date' && l.type !== 'Exists' && l.value === f.value;
+      if (f.type === 'Number')
+        return l.type === 'Number' && String(l.min ?? '') === (f.min ?? '') && String(l.max ?? '') === (f.max ?? '');
+      if (f.type === 'String') return this.usesValue(l.type) && (l.type ?? 'String') === 'String' && l.value === f.value;
+      return l.type === f.type && l.value === f.value;
     });
   }
 
@@ -529,15 +627,61 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
     if (preset.fields)
       this.fieldsMode = preset.fields.mode;
     this.fieldsPaths = preset.fields ? preset.fields.paths.join(', ') : '';
+    // the output and the filter options of the button, or the defaults
+    Object.assign(this, preset.result ?? QueryEngineComponent.resultState());
     this.refreshSnippet();
+  }
+
+  /** The output and filter options of the form, as a ready search sets them (see ResultState). */
+  currentResultState(): ResultState {
+    return {
+      output: this.output, sortText: this.sortText, distinctField: this.distinctField, distinctSort: this.distinctSort,
+      aggregateLimit: this.aggregateLimit ?? null, statsBy: this.statsBy, statsMeasures: this.statsMeasures, statsSortBy: this.statsSortBy,
+      statsOrder: this.statsOrder, pipelineText: this.pipelineText, fieldsDocuments: this.fieldsDocuments ?? null,
+      sampleSize: this.sampleSize ?? null, matchAny: this.matchAny, sameElement: this.sameElement,
+    };
+  }
+
+  /**
+   * The state of a ready search from config.json: "result": { "type": "documents" | "count" | "distinct" | "stats" |
+   * "fields" | "sample" | "pipeline", and its options: documents "sort" ("-created, value" or a list); distinct "field",
+   * "sort" ("count" | "value"), "limit"; stats "by" and "measures" (text or lists: "created:day", "avg(value)"), "sort"
+   * (count, a field of by or a measure), "order" ("asc" | "desc"), "limit"; fields "documents", "limit"; sample "size";
+   * pipeline "stages" (a list) }; "match": "any" (at least one filter), "sameElement": "data". None: the defaults.
+   */
+  static resultState(result?: any, match?: any, sameElement?: any): ResultState {
+    const r = result && typeof result === 'object' && !Array.isArray(result) ? result : {};
+    const outputs = ['documents', 'count', 'distinct', 'stats', 'fields', 'sample', 'pipeline'];
+    const output = outputs.includes(r.type) ? r.type : 'documents';
+    const text = (v: any): string => Array.isArray(v)
+      ? v.map(item => item && typeof item === 'object' ? (item.op ? `${item.op}(${item.field})` : item.period ? `${item.field}:${item.period}` : '') : String(item)).filter(t => t).join(', ')
+      : typeof v === 'string' ? v : '';
+    const int = (v: any): number | null => Number.isInteger(Number(v)) && Number(v) > 0 && v !== '' && v !== null ? Number(v) : null;
+    return {
+      output,
+      sortText: output === 'documents' ? text(r.sort) : '',
+      distinctField: output === 'distinct' && typeof r.field === 'string' ? r.field : '',
+      distinctSort: output === 'distinct' && r.sort === 'value' ? 'value' : 'count',
+      aggregateLimit: int(r.limit),
+      statsBy: output === 'stats' ? text(r.by) : '',
+      statsMeasures: output === 'stats' ? text(r.measures) : '',
+      statsSortBy: output === 'stats' && typeof r.sort === 'string' && r.sort ? r.sort : 'count',
+      statsOrder: output === 'stats' && r.order === 'asc' ? 'asc' : 'desc',
+      pipelineText: output === 'pipeline' && Array.isArray(r.stages) ? JSON.stringify(r.stages, null, 2) : '',
+      fieldsDocuments: output === 'fields' ? int(r.documents) : null,
+      sampleSize: output === 'sample' ? int(r.size) : null,
+      matchAny: match === 'any',
+      sameElement: typeof sameElement === 'string' ? sameElement.trim() : '',
+    };
   }
 
   /** Advanced search with these filters (the ones without a key left out). */
   private fillFilters(filters: PresetFilter[]): void {
     const lines = filters.filter(f => f.key).map(f =>
       f.type === 'Date' ? { key: f.key, value: '', type: 'Date', from: QueryEngineComponent.dateInput(f.from), to: QueryEngineComponent.dateInput(f.to), utc: !!f.utc }
-        : f.type === 'Exists' ? { key: f.key, value: '', type: 'Exists' }
-          : { key: f.key, value: f.value ?? '', type: 'String' });
+        : f.type === 'Exists' || f.type === 'Missing' ? { key: f.key, value: '', type: f.type }
+          : f.type === 'Number' ? { key: f.key, value: '', type: 'Number', min: f.min ?? '', max: f.max ?? '' }
+            : { key: f.key, value: f.value ?? '', type: f.type ?? 'String' });
     if (!lines.length) return;
     this.form.get('mode')!.setValue('Advanced search');
     // New objects: the @for tracks them by identity, so the rows (and their autocompletes) are re-created
@@ -551,9 +695,15 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
    *                                                                      excluded, one bound is enough; UTC unless
    *                                                                      "utc": false (the time zone of the browser)
    *   { "key": "...", "exists": true }                                   the field is there, any value (Exists)
+   *   { "key": "...", "exists": false }                                  the field is not there (Missing)
+   *   { "key": "...", "min": 10, "max": 100 }                            a range of numbers, one bound is enough (Number)
+   *   { "key": "...", "in": ["IT", "FR"] } (or "IT, FR")                 one of these values (One of)
+   *   { "key": "...", "not": "..." }                                     any value but this one (Not equal)
+   *   { "key": "...", "contains": "..." } / { "startsWith": "..." }      text, any case (Contains / Starts with)
    * and optionally "fields": { "mode": "select" | "extract" | "narrow", "paths": ["b.c", ...] } (or "paths": "b.c, b.e"),
    * the fields of the results (see ResultFields); an unknown mode or no path: no fields; "group": "..." its group.
    * A group can also hold its searches: { "group": "...", "searches": [{ "label": ..., "filters": ... }, ...] }.
+   * "result", "match", "sameElement": the output and the filter options (see resultState).
    * Entries without a label or without a filter with a key are left out; values are kept as text.
    */
   static readPresetSearches(setting: unknown): PresetSearch[] {
@@ -571,6 +721,17 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
           .filter((f: any) => typeof f?.key === 'string' && f.key)
           .map((f: any): PresetFilter | null => {
             if (f.exists === true || f.exists === 'true') return { key: f.key, type: 'Exists' };
+            if (f.exists === false || f.exists === 'false') return { key: f.key, type: 'Missing' };
+            if ('min' in f || 'max' in f) {
+              const min = text(f.min), max = text(f.max);
+              return min || max ? { key: f.key, type: 'Number', ...(min ? { min } : {}), ...(max ? { max } : {}) } : null;
+            }
+            if ('in' in f) {
+              const value = Array.isArray(f.in) ? f.in.map((v: any) => String(v)).join(', ') : text(f.in);
+              return value ? { key: f.key, type: 'One of', value } : null;
+            }
+            for (const [prop, type] of [['not', 'Not equal'], ['contains', 'Contains'], ['startsWith', 'Starts with']] as [string, FilterType][])
+              if (prop in f) return text(f[prop]) !== undefined ? { key: f.key, type, value: String(f[prop]) } : null;
             if ('from' in f || 'to' in f) {
               const from = text(f.from), to = text(f.to);
               return from || to ? { key: f.key, type: 'Date', ...(from ? { from } : {}), ...(to ? { to } : {}), utc: f.utc !== false } : null;
@@ -580,6 +741,8 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
           .filter((f: PresetFilter | null): f is PresetFilter => !!f),
         ...QueryEngineComponent.readPresetFields(preset?.fields),
         ...(groupOf(preset?.group) ? { group: groupOf(preset.group) } : {}),
+        ...(preset?.result !== undefined || preset?.match !== undefined || preset?.sameElement !== undefined
+          ? { result: QueryEngineComponent.resultState(preset.result, preset.match, preset.sameElement) } : {}),
       }))
       .filter(preset => preset.label && preset.filters.length);
   }
@@ -853,6 +1016,33 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
 
   setItemType(item: any, t: string): void {
     item.type = t;
+    this.refreshSnippet();
+  }
+
+  // the value types typed with the value autocomplete (no type: String)
+  static readonly TEXT_VALUE_TYPES = ['String', 'Not equal', 'Contains', 'Starts with'];
+
+  /** The filter has a value typed with the autocomplete (String, Not equal, Contains, Starts with). */
+  usesValue(type: string | undefined): boolean {
+    return !type || QueryEngineComponent.TEXT_VALUE_TYPES.includes(type);
+  }
+
+  /** A number typed in a field (undefined when empty or not a number). */
+  static numberOf(value: any): number | undefined {
+    if (value === undefined || value === null || value === '') return undefined;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : undefined;
+  }
+
+  // a number written as text: also matched as a number (as the Query-Engine does for the String filters)
+  static readonly NUMBER_TEXT = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+  static textAndNumber(value: string): (string | number)[] {
+    return QueryEngineComponent.NUMBER_TEXT.test(value.trim()) ? [value, Number(value)] : [value];
+  }
+
+  /** The text as a regular expression that matches it literally. */
+  static escapeRegex(text: string): string {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 
   // ---- Demo: fills the form with a key/value pair that really exists in the backend
@@ -1142,6 +1332,12 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
    * and statistics as one card (a table: one row per value / group), the results of a pipeline one card each.
    */
   private showAggregateResult(result: any): void {
+    // a sample: documents, shown as the documents are
+    if (result?.type === 'sample') {
+      this.setHasMoreResults(false);
+      this.showQueryResult({ results: Array.isArray(result.results) ? result.results : [] }, false);
+      return;
+    }
     this.generalSharedBucketObjects = [];
     this.pilotSharedBucketObjects = [];
     this.userBucketObjects = [];
@@ -1160,6 +1356,17 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
       case 'stats': {
         const by = Array.isArray(result.by) && result.by.length ? result.by.join(', ') : this.tr('Aggregate all documents');
         elements.push({ name: this.tr('Aggregate result stats', { by, n: result.groups?.length ?? 0 }), element: result.groups || [] });
+        break;
+      }
+      case 'fields': {
+        // one row per field: its path, how many documents have it, its types with their counts as text
+        const rows = (Array.isArray(result.fields) ? result.fields : []).map((f: any) => ({
+          path: f.path, count: f.count,
+          types: Object.entries(f.types || {}).map(([type, n]) => `${type} ${n}`).join(', '),
+        }));
+        elements.push({ name: this.tr('Aggregate result fields', { n: rows.length, documents: result.documents ?? 0 }), element: rows });
+        if (result.sampled)
+          this.createToastr('warning', this.tr('Aggregate more title'), this.tr('Aggregate fields sampled'));
         break;
       }
       case 'pipeline':
@@ -1216,6 +1423,30 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
         // parses it, see bodyCheck)
         else if (l.type == "Exists") {
           if (l.key) mongoQuery[l.key] = JSON.stringify({ $exists: true });
+        }
+        // the other types: MongoDB read operators as text, as the Exists and Date ones (the Query-Engine allows them,
+        // see its queryGuards); a filter without its value is left out
+        else if (l.type == "Missing") {
+          if (l.key) mongoQuery[l.key] = JSON.stringify({ $exists: false });
+        }
+        else if (l.type == "Number") {
+          const range: Record<string, number> = {};
+          const min = QueryEngineComponent.numberOf(l.min), max = QueryEngineComponent.numberOf(l.max);
+          if (min !== undefined) range['$gte'] = min;
+          if (max !== undefined) range['$lte'] = max;
+          if (l.key && Object.keys(range).length) mongoQuery[l.key] = JSON.stringify(range);
+        }
+        else if (l.type == "One of") {
+          const values = QueryEngineComponent.listOf(String(l.value ?? ''));
+          if (l.key && values.length) mongoQuery[l.key] = JSON.stringify({ $in: values.flatMap(QueryEngineComponent.textAndNumber) });
+        }
+        else if (l.type == "Not equal") {
+          const value = String(l.value ?? '');
+          if (l.key) mongoQuery[l.key] = JSON.stringify(QueryEngineComponent.NUMBER_TEXT.test(value.trim()) ? { $nin: [value, Number(value)] } : { $ne: value });
+        }
+        else if (l.type == "Contains" || l.type == "Starts with") {
+          const value = String(l.value ?? '');
+          if (l.key && value) mongoQuery[l.key] = JSON.stringify({ $regex: (l.type == "Starts with" ? '^' : '') + QueryEngineComponent.escapeRegex(value), $options: 'i' });
         }
         else mongoQuery[l.key] = l.value;
       }

@@ -13,12 +13,24 @@
 //       -> { type, field, values: [{ value, count }], hasMore }: the values of the field in the documents found, with
 //          how many times each one is there; arrays along the path are opened (each element is a value, as MongoDB
 //          distinct does), missing and null values left out. Sorted by count (most first) or by value.
-//   { type: "stats", by: ["dimensions.geo"], measures: [{ op: "avg", field: "value" }], sort: { by: "avg(value)",
-//     order: "desc" }, limit: 100 }
-//       -> { type, by, measures, groups: [{ "dimensions.geo": "IT", count: 12, "avg(value)": 3.5 }], hasMore }: the
-//          documents found grouped by the values of `by` (none: one group of all of them), with their count and the
-//          measures: sum / avg of the numbers of the field, min / max of its values. Arrays are not opened (a
-//          pipeline can do it with $unwind). Sorted by count (default, most first), a field of `by` or a measure.
+//   { type: "stats", by: ["dimensions.geo", "created:month"], measures: [{ op: "avg", field: "value" }],
+//     sort: { by: "avg(value)", order: "desc" }, limit: 100, timezone: "Europe/Rome" }
+//       -> { type, by, measures, groups: [{ "dimensions.geo": "IT", "created:month": "2026-11", count: 12,
+//          "avg(value)": 3.5 }], hasMore }: the documents found grouped by the values of `by` (none: one group of all
+//          of them), with their count and the measures: sum / avg / stdDev (population) of the numbers of the field,
+//          min / max of its values, distinct (how many different values, null left out). A field of `by` with
+//          :day / :week / :month / :year: its value read as a date (as the date filters, dateFilter.timeExpr) and
+//          grouped by that period (2026-11-16, 2026-W47, 2026-11, 2026) in `timezone` (default UTC); not a date: null.
+//          Arrays are not opened (a pipeline can do it with $unwind). Sorted by count (default, most first), a field
+//          of `by` or a measure.
+//   { type: "fields", documents: 10000, limit: 100 }
+//       -> { type, documents, sampled, fields: [{ path, count, types: { string: 12, number: 3 } }], hasMore }: the
+//          fields of the documents found (at most `documents` per collection, sampled: there may be more), with how
+//          many documents have each one and with which types (numbers as "number"); through arrays and objects, to
+//          FIELDS_DEPTH levels (an array is a level). Sorted by count (most first), then path.
+//   { type: "sample", size: 20 }
+//       -> { type, results, hasMore: false }: `size` documents found, at random ($sample in each collection, merged
+//          and shuffled).
 //   { type: "pipeline", stages: [{ $group: ... }, ...] }
 //       -> { type, results: [...], hasMore }: an aggregation pipeline of MongoDB, run after the search (its first
 //          stage is the $match of the searched fields and of the visibility, added here), at most
@@ -37,8 +49,16 @@
 
 const config = require("../../config")
 
-const TYPES = ["count", "distinct", "stats", "pipeline"]
-const OPS = ["count", "sum", "avg", "min", "max"]
+const dateFilter = require("./dateFilter")
+
+const TYPES = ["count", "distinct", "stats", "fields", "sample", "pipeline"]
+const OPS = ["count", "sum", "avg", "min", "max", "stdDev", "distinct"]
+// stats by period of a date field: the format of the group ($dateToString), ISO weeks
+const PERIODS = { day: "%Y-%m-%d", week: "%G-W%V", month: "%Y-%m", year: "%Y" }
+const DEFAULT_SAMPLE = 20
+const DEFAULT_FIELDS_DOCUMENTS = 10000
+const MAX_FIELDS_DOCUMENTS = 100000
+const FIELDS_DEPTH = 8
 const DEFAULT_LIMIT = 100
 const MAX_SORT_FIELDS = 3
 const MAX_BY = 5
@@ -113,6 +133,51 @@ function sortOption(raw) {
     if (list.length > MAX_SORT_FIELDS)
         throw badRequest(`sort: at most ${MAX_SORT_FIELDS} fields`)
     return Object.fromEntries(list)
+}
+
+// The options of the search itself (the list of documents and the aggregations), see service.searchFilter:
+//   body.match: "all" (default: every filter) or "any" (at least one filter)
+//   body.sameElement: "data": the filters on data.<...> (not the date ones) on the same element of the array data
+function searchOptions(body = {}) {
+    const match = body?.match ?? "all"
+    if (!["all", "any"].includes(match))
+        throw badRequest(`match must be "all" or "any"`)
+    const raw = body?.sameElement
+    const sameElement = raw === undefined || raw === null || raw === "" ? undefined : fieldPath(raw, "sameElement")
+    return { match, ...(sameElement ? { sameElement } : {}) }
+}
+
+// An IANA time zone (Europe/Rome, UTC...), as MongoDB and Intl know it
+function timezoneOf(value, label) {
+    if (value === undefined || value === null || value === "")
+        return "UTC"
+    if (typeof value != "string" || !/^[A-Za-z][A-Za-z0-9_+\-/]{0,63}$/.test(value))
+        throw badRequest(`${label}: "${value}" is not a time zone (e.g. Europe/Rome, UTC)`)
+    try {
+        new Intl.DateTimeFormat("en", { timeZone: value })
+    }
+    catch {
+        throw badRequest(`${label}: "${value}" is not a time zone (e.g. Europe/Rome, UTC)`)
+    }
+    return value
+}
+
+// A field of stats.by: "path", "path:period" or { field, period } -> { label, path, period? }
+function byField(item, label) {
+    let path = item, period
+    if (isPlainObject(item)) {
+        path = item.field
+        period = item.period
+    }
+    else if (typeof item == "string" && /:(day|week|month|year)$/.test(item.trim())) {
+        const text = item.trim()
+        path = text.slice(0, text.lastIndexOf(":"))
+        period = text.slice(text.lastIndexOf(":") + 1)
+    }
+    path = fieldPath(path, label)
+    if (period !== undefined && period !== null && period !== "" && !PERIODS[period])
+        throw badRequest(`${label}: period must be one of ${Object.keys(PERIODS).join(", ")}`)
+    return period ? { label: `${path}:${period}`, path, period } : { label: path, path }
 }
 
 // The label of a measure in the groups: count, sum(value), avg(value)...
@@ -196,7 +261,13 @@ function aggregationOption(body = {}) {
             const by = raw.by === undefined || raw.by === null ? [] : Array.isArray(raw.by) ? raw.by : [raw.by]
             if (by.length > MAX_BY)
                 throw badRequest(`aggregate.by: at most ${MAX_BY} fields`)
-            const byPaths = [...new Set(by.map((path, i) => fieldPath(path, `aggregate.by[${i}]`)))]
+            const byFields = []
+            by.forEach((item, i) => {
+                const field = byField(item, `aggregate.by[${i}]`)
+                if (!byFields.some(b => b.label == field.label))
+                    byFields.push(field)
+            })
+            const byPaths = byFields.map(b => b.label)
             const rawMeasures = raw.measures === undefined || raw.measures === null ? [] : raw.measures
             if (!Array.isArray(rawMeasures) || rawMeasures.length > MAX_MEASURES)
                 throw badRequest(`aggregate.measures: a list of at most ${MAX_MEASURES} { op, field } is needed`)
@@ -220,7 +291,23 @@ function aggregationOption(body = {}) {
                     throw badRequest(`aggregate.sort.by must be one of ${labels.join(", ")}`)
                 sort = { by: sortBy, order: isPlainObject(raw.sort) && raw.sort.order !== undefined ? orderOf(raw.sort.order, "aggregate.sort") : sortBy == "count" ? -1 : 1 }
             }
-            return { type: "stats", by: byPaths, measures, sort, limit: limitOf(raw.limit, "aggregate") }
+            const timezone = timezoneOf(raw.timezone, "aggregate.timezone")
+            return { type: "stats", by: byPaths, byFields, measures, sort, limit: limitOf(raw.limit, "aggregate"), timezone }
+        }
+        case "fields": {
+            let documents = DEFAULT_FIELDS_DOCUMENTS
+            if (raw.documents !== undefined && raw.documents !== null && raw.documents !== "") {
+                documents = Number(raw.documents)
+                if (!Number.isInteger(documents) || documents < 1 || documents > MAX_FIELDS_DOCUMENTS)
+                    throw badRequest(`aggregate.documents must be 1-${MAX_FIELDS_DOCUMENTS}`)
+            }
+            return { type: "fields", documents, limit: limitOf(raw.limit, "aggregate") }
+        }
+        case "sample": {
+            const size = raw.size === undefined || raw.size === null || raw.size === "" ? Math.min(DEFAULT_SAMPLE, maxResults()) : Number(raw.size)
+            if (!Number.isInteger(size) || size < 1 || size > maxResults())
+                throw badRequest(`aggregate.size must be 1-${maxResults()}`)
+            return { type: "sample", size }
         }
         case "pipeline":
             if (!pipelineAllowed())
@@ -244,21 +331,36 @@ function distinctStages({ field, sort }, cap) {
     ]
 }
 
-// stats: per measure field, the sum and the count of its numbers (avg = sum / count, also after merging the
-// collections), its min and max; keys k0, k1... of the group (the fields of `by`), m0, m1... of the measure fields
-function statsFields({ by, measures }) {
-    const fields = [...new Set(measures.map(m => m.field))]
-    return { keys: by.map((path, i) => ({ path, key: "k" + i })), fields: fields.map((path, i) => ({ path, key: "m" + i })) }
+// stats: the keys of the group (k0, k1... the fields of `by`, a period: the date as text) and per measure field
+// (m0, m1...) what its measures need: the sum and the count of its numbers (avg = sum / count, also after merging the
+// collections), the sum of their squares (stdDev), min, max, the set of its values (distinct)
+function statsFields({ byFields, measures, timezone = "UTC" }) {
+    const keys = byFields.map(({ label, path, period }, i) => ({
+        label, key: "k" + i,
+        expr: period
+            ? { $dateToString: { date: dateFilter.timeExpr("$" + path), format: PERIODS[period], timezone, onNull: null } }
+            : "$" + path
+    }))
+    const paths = [...new Set(measures.map(m => m.field))]
+    const fields = paths.map((path, i) => ({ path, key: "m" + i, ops: new Set(measures.filter(m => m.field == path).map(m => m.op)) }))
+    return { keys, fields }
 }
+
+const fieldOfMeasure = (fields, measure) => fields.find(f => f.path == measure.field)
 
 function statsStages(aggregation, cap) {
     const { keys, fields } = statsFields(aggregation)
-    const group = { _id: Object.fromEntries(keys.map(({ path, key }) => [key, "$" + path])), count: { $sum: 1 } }
-    for (const { path, key } of fields) {
-        group[key + "_sum"] = { $sum: "$" + path }
-        group[key + "_n"] = { $sum: { $cond: [{ $isNumber: "$" + path }, 1, 0] } }
-        group[key + "_min"] = { $min: "$" + path }
-        group[key + "_max"] = { $max: "$" + path }
+    const group = { _id: Object.fromEntries(keys.map(({ key, expr }) => [key, expr])), count: { $sum: 1 } }
+    for (const { path, key, ops } of fields) {
+        const value = "$" + path, isNumber = { $isNumber: value }
+        group[key + "_sum"] = { $sum: value }
+        group[key + "_n"] = { $sum: { $cond: [isNumber, 1, 0] } }
+        group[key + "_min"] = { $min: value }
+        group[key + "_max"] = { $max: value }
+        if (ops.has("stdDev"))
+            group[key + "_sq"] = { $sum: { $cond: [isNumber, { $multiply: [value, value] }, 0] } }
+        if (ops.has("distinct"))
+            group[key + "_set"] = { $addToSet: value }
     }
     // the order of the groups in each collection (then again after the merge)
     const { by: sortBy, order } = aggregation.sort
@@ -267,16 +369,22 @@ function statsStages(aggregation, cap) {
     if (sortBy == "count")
         sortKey = "count"
     else if (aggregation.by.includes(sortBy))
-        sortKey = "_id." + keys.find(k => k.path == sortBy).key
+        sortKey = "_id." + keys.find(k => k.label == sortBy).key
     else {
         const measure = aggregation.measures.find(m => measureLabel(m) == sortBy)
-        const key = fields.find(f => f.path == measure.field).key
-        if (measure.op == "avg") {
-            addFields._avg = { $cond: [{ $gt: ["$" + key + "_n", 0] }, { $divide: ["$" + key + "_sum", "$" + key + "_n"] }, null] }
-            sortKey = "_avg"
-        }
-        else
-            sortKey = key + "_" + measure.op
+        const key = fieldOfMeasure(fields, measure).key
+        const mean = { $cond: [{ $gt: ["$" + key + "_n", 0] }, { $divide: ["$" + key + "_sum", "$" + key + "_n"] }, null] }
+        if (measure.op == "avg")
+            addFields._sort = mean
+        else if (measure.op == "stdDev")
+            addFields._sort = {
+                $cond: [{ $gt: ["$" + key + "_n", 0] }, {
+                    $sqrt: { $max: [0, { $subtract: [{ $divide: ["$" + key + "_sq", "$" + key + "_n"] }, { $multiply: [mean, mean] }] }] }
+                }, null]
+            }
+        else if (measure.op == "distinct")
+            addFields._sort = { $size: { $filter: { input: "$" + key + "_set", cond: { $ne: ["$$this", null] } } } }
+        sortKey = Object.keys(addFields).length ? "_sort" : key + "_" + measure.op
     }
     return [
         { $group: group },
@@ -335,13 +443,22 @@ function mergeStats(perCollection, aggregation) {
             const mapKey = keyOf(id)
             const entry = merged.get(mapKey)
             if (!entry) {
-                merged.set(mapKey, { ...row, _id: id })
+                const copy = { ...row, _id: id }
+                for (const { key, ops } of fields)
+                    if (ops.has("distinct"))
+                        copy[key + "_set"] = new Map((row[key + "_set"] || []).map(value => [keyOf(value), value]))
+                merged.set(mapKey, copy)
                 continue
             }
             entry.count += row.count
-            for (const { key } of fields) {
+            for (const { key, ops } of fields) {
                 entry[key + "_sum"] += row[key + "_sum"]
                 entry[key + "_n"] += row[key + "_n"]
+                if (ops.has("stdDev"))
+                    entry[key + "_sq"] += row[key + "_sq"]
+                if (ops.has("distinct"))
+                    for (const value of row[key + "_set"] || [])
+                        entry[key + "_set"].set(keyOf(value), value)
                 for (const [op, sign] of [["min", 1], ["max", -1]]) {
                     const a = entry[key + "_" + op], b = row[key + "_" + op]
                     if (a === null || a === undefined || (b !== null && b !== undefined && sign * compareValues(b, a) < 0))
@@ -352,26 +469,105 @@ function mergeStats(perCollection, aggregation) {
     // as the answer shows them
     const groups = [...merged.values()].map(entry => {
         const group = {}
-        for (const { path, key } of keys)
-            group[path] = entry._id[key]
+        for (const { label, key } of keys)
+            group[label] = entry._id[key]
         group.count = entry.count
         for (const measure of aggregation.measures) {
-            const key = fields.find(f => f.path == measure.field).key
-            const n = entry[key + "_n"]
-            group[measureLabel(measure)] =
-                measure.op == "sum" ? (n ? entry[key + "_sum"] : null) :
-                    measure.op == "avg" ? (n ? entry[key + "_sum"] / n : null) :
-                        entry[key + "_" + measure.op] ?? null
+            const key = fieldOfMeasure(fields, measure).key
+            const n = entry[key + "_n"], mean = n ? entry[key + "_sum"] / n : null
+            let value
+            switch (measure.op) {
+                case "sum": value = n ? entry[key + "_sum"] : null; break
+                case "avg": value = mean; break
+                case "stdDev": value = n ? Math.sqrt(Math.max(0, entry[key + "_sq"] / n - mean * mean)) : null; break
+                case "distinct": value = [...entry[key + "_set"].values()].filter(v => v !== null && v !== undefined).length; break
+                default: value = entry[key + "_" + measure.op] ?? null
+            }
+            group[measureLabel(measure)] = value
         }
         return group
     })
     const { by: sortBy, order } = aggregation.sort
-    groups.sort((a, b) => order * compareValues(a[sortBy], b[sortBy]) || compareValues(keyOf(keys.map(k => a[k.path])), keyOf(keys.map(k => b[k.path]))))
+    groups.sort((a, b) => order * compareValues(a[sortBy], b[sortBy]) || compareValues(keyOf(keys.map(k => a[k.label])), keyOf(keys.map(k => b[k.label]))))
     return { groups: groups.slice(0, aggregation.limit), more: groups.length > aggregation.limit }
 }
 
+// ---- fields: the paths and types of the documents (FIELDS_DEPTH levels; an array is a level, its elements keep its
+// path). f: the frontier { p, v, e } (e: an element of an array, its type not recorded), o: the { p, t } found
+function fieldsStages({ documents }) {
+    const children = {
+        $concatArrays: ["$$value", {
+            $switch: {
+                branches: [
+                    {
+                        case: { $eq: [{ $type: "$$this.v" }, "object"] },
+                        then: {
+                            $map: {
+                                input: { $objectToArray: "$$this.v" }, as: "kv",
+                                in: { p: { $cond: [{ $eq: ["$$this.p", ""] }, "$$kv.k", { $concat: ["$$this.p", ".", "$$kv.k"] }] }, v: "$$kv.v", e: false }
+                            }
+                        }
+                    },
+                    {
+                        case: { $isArray: "$$this.v" },
+                        then: {
+                            $map: {
+                                input: { $filter: { input: "$$this.v", as: "el", cond: { $in: [{ $type: "$$el" }, ["object", "array"]] } } }, as: "el",
+                                in: { p: "$$this.p", v: "$$el", e: true }
+                            }
+                        }
+                    }
+                ],
+                default: []
+            }
+        }]
+    }
+    const level = {
+        $project: {
+            o: { $concatArrays: ["$o", { $map: { input: { $filter: { input: "$f", cond: { $and: [{ $ne: ["$$this.p", ""] }, { $ne: ["$$this.e", true] }] } } }, in: { p: "$$this.p", t: { $type: "$$this.v" } } } }] },
+            f: { $reduce: { input: "$f", initialValue: [], in: children } }
+        }
+    }
+    return [
+        { $limit: documents },
+        { $project: { _id: 0, f: [{ p: "", v: "$$ROOT", e: false }], o: [] } },
+        ...Array.from({ length: FIELDS_DEPTH }, () => level),
+        { $project: { o: { $setUnion: ["$o"] } } },
+        { $project: { o: 1, ps: { $setUnion: [{ $map: { input: "$o", in: "$$this.p" } }] } } },
+        {
+            $facet: {
+                types: [{ $unwind: "$o" }, { $group: { _id: "$o", n: { $sum: 1 } } }],
+                paths: [{ $unwind: "$ps" }, { $group: { _id: "$ps", n: { $sum: 1 } } }],
+                documents: [{ $count: "n" }]
+            }
+        }
+    ]
+}
+
+const NUMBER_TYPES = new Set(["double", "int", "long", "decimal"])
+
+function mergeFields(perCollection, { documents, limit }) {
+    const paths = new Map()
+    let scanned = 0, sampled = false
+    for (const [answer] of perCollection) {
+        const n = answer?.documents?.[0]?.n ?? 0
+        scanned += n
+        sampled = sampled || n >= documents
+        for (const { _id, n: count } of answer?.paths || [])
+            paths.set(_id, { path: _id, count: (paths.get(_id)?.count || 0) + count, types: paths.get(_id)?.types || {} })
+        for (const { _id, n: count } of answer?.types || []) {
+            const type = NUMBER_TYPES.has(_id.t) ? "number" : _id.t
+            const entry = paths.get(_id.p) || { path: _id.p, count: 0, types: {} }
+            entry.types[type] = (entry.types[type] || 0) + count
+            paths.set(_id.p, entry)
+        }
+    }
+    const fields = [...paths.values()].sort((a, b) => b.count - a.count || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    return { documents: scanned, sampled, fields: fields.slice(0, limit), more: fields.length > limit }
+}
+
 module.exports = {
-    TYPES, OPS, PIPELINE_STAGES, FORBIDDEN, DEFAULT_LIMIT,
-    sortOption, aggregationOption, aggregationTypes, pipelineAllowed, checkPipeline, measureLabel,
-    distinctStages, statsStages, mergeDistinct, mergeStats, compareValues, maxResults
+    TYPES, OPS, PERIODS, PIPELINE_STAGES, FORBIDDEN, DEFAULT_LIMIT, FIELDS_DEPTH,
+    sortOption, searchOptions, aggregationOption, aggregationTypes, pipelineAllowed, checkPipeline, measureLabel,
+    distinctStages, statsStages, fieldsStages, mergeDistinct, mergeStats, mergeFields, compareValues, maxResults
 }

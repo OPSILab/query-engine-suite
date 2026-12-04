@@ -1,5 +1,6 @@
 import { AfterViewInit, Component, ElementRef, HostListener, Injector, NgZone, OnDestroy, ViewChild, afterNextRender, ChangeDetectionStrategy } from '@angular/core';
 import { ThemeService } from '../services/theme.service';
+import { download, exportFileName, toCsv, toJson } from '../shared/export/export-results';
 
 const RESULTS_VIEW_KEY = 'data-space-results-view';
 
@@ -147,6 +148,15 @@ export class HomeComponent implements AfterViewInit, OnDestroy {
     } catch {
       return 'table';
     }
+  }
+
+  /** The results on screen as a file (shared/export/export-results.ts): every card, as JSON or as CSV. */
+  downloadResults(format: 'csv' | 'json'): void {
+    if (!this.extractedElements?.length) return;
+    if (format === 'csv')
+      download(exportFileName('csv'), toCsv(this.extractedElements), 'text/csv;charset=utf-8');
+    else
+      download(exportFileName('json'), toJson(this.extractedElements), 'application/json');
   }
 
   async copyElement(el: { element: any }): Promise<void> {

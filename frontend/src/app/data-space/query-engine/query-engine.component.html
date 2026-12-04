@@ -363,6 +363,38 @@
                   <ng-container *ngTemplateOutlet="aggregateLimitInput"></ng-container>
                 </div>
               }
+              @case ('fields') {
+                <div class="ds-pills ds-aggregate-options">
+                  <input
+                    class="ds-input ds-aggregate-limit ds-aggregate-limit--wide"
+                    type="number"
+                    min="1"
+                    step="1"
+                    [(ngModel)]="fieldsDocuments"
+                    (ngModelChange)="refreshSnippet()"
+                    [ngModelOptions]="{ standalone: true }"
+                    [placeholder]="'Aggregate fields documents' | translate"
+                    [attr.aria-label]="'Aggregate fields documents' | translate"
+                    [title]="'Aggregate fields documents info' | translate"
+                  />
+                  <ng-container *ngTemplateOutlet="aggregateLimitInput"></ng-container>
+                </div>
+              }
+              @case ('sample') {
+                <div class="ds-pills ds-aggregate-options">
+                  <input
+                    class="ds-input ds-aggregate-limit ds-aggregate-limit--wide"
+                    type="number"
+                    min="1"
+                    step="1"
+                    [(ngModel)]="sampleSize"
+                    (ngModelChange)="refreshSnippet()"
+                    [ngModelOptions]="{ standalone: true }"
+                    [placeholder]="'Aggregate sample size' | translate"
+                    [attr.aria-label]="'Aggregate sample size' | translate"
+                  />
+                </div>
+              }
               @case ('pipeline') {
                 <textarea
                   class="ds-input ds-mono ds-aggregate-pipeline"
@@ -468,6 +500,38 @@
                 (ngModelChange)="refreshSnippet()"
                 [ngModelOptions]="{ standalone: true }"
                 [placeholder]="'Result fields paths ' + fieldsMode | translate"
+              />
+            </div>
+          </div>
+        }
+        <!-- every filter or at least one (body.match), and the filters on the same element of an array (body.sameElement) -->
+        @if (supportsFilterOptions) {
+          <div>
+            <div class="ds-field-row">
+              <label class="ds-field-label">{{ 'Filters match' | translate }}</label>
+              <button
+                type="button"
+                [dsTooltip]="'Filters match info' | translate"
+                class="ds-icon-button"
+                aria-label="Info"
+                >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>
+              </button>
+            </div>
+            <div class="ds-pills ds-aggregate-options">
+              <button type="button" class="ds-pill" [class.ds-pill--active]="!matchAny" [attr.aria-pressed]="!matchAny"
+                (click)="setMatchAny(false)">{{ 'Filters match all' | translate }}</button>
+              <button type="button" class="ds-pill" [class.ds-pill--active]="matchAny" [attr.aria-pressed]="matchAny"
+                (click)="setMatchAny(true)">{{ 'Filters match any' | translate }}</button>
+              <input
+                class="ds-input ds-mono ds-aggregate-input"
+                type="text"
+                [(ngModel)]="sameElement"
+                (ngModelChange)="refreshSnippet()"
+                [ngModelOptions]="{ standalone: true }"
+                [placeholder]="'Same element placeholder' | translate"
+                [attr.aria-label]="'Same element' | translate"
+                [title]="'Same element info' | translate"
               />
             </div>
           </div>
@@ -672,7 +736,7 @@
           class="ds-pill"
           [class.ds-pill--active]="item.type === vt"
           (click)="setItemType(item, vt)"
-        >{{ vt }}</button>
+        >{{ 'Value type ' + vt | translate }}</button>
       }
     </div>
   }
@@ -681,8 +745,15 @@
 <ng-template #keyValueLine2 let-item="item" let-i="i">
   <div class="ds-kv-labels">
     <span>{{ "Enter a key that you want so search" | translate }}</span>
-    @if (item.type != 'Date' && item.type != 'Exists') {
+    @if (usesValue(item.type)) {
       <span>{{ "Enter a value that you want so search" | translate }}</span>
+    }
+    @if (item.type == 'One of') {
+      <span>{{ "One of label" | translate }}</span>
+    }
+    @if (item.type == 'Number') {
+      <span>{{ "Min" | translate }}</span>
+      <span>{{ "Max" | translate }}</span>
     }
     @if (item.type == 'Date') {
       <span>{{ "Select the start date for your search" | translate }}</span>
@@ -701,7 +772,27 @@
       <!-- a key and no value: the documents that have the field, whatever its value -->
       <p class="ds-kv-field ds-kv-exists">{{ 'Exists info' | translate }}</p>
     }
-    @if (item.type != 'Date' && item.type != 'Exists') {
+    @if (item.type == 'Missing') {
+      <!-- a key and no value: the documents without the field -->
+      <p class="ds-kv-field ds-kv-exists">{{ 'Missing info' | translate }}</p>
+    }
+    @if (item.type == 'Number') {
+      <div class="ds-kv-field">
+        <input class="ds-input" type="number" step="any" [(ngModel)]="item.min" (ngModelChange)="refreshSnippet()"
+          [ngModelOptions]="{ standalone: true }" [placeholder]="'Min' | translate" [attr.aria-label]="'Min' | translate" />
+      </div>
+      <div class="ds-kv-field">
+        <input class="ds-input" type="number" step="any" [(ngModel)]="item.max" (ngModelChange)="refreshSnippet()"
+          [ngModelOptions]="{ standalone: true }" [placeholder]="'Max' | translate" [attr.aria-label]="'Max' | translate" />
+      </div>
+    }
+    @if (item.type == 'One of') {
+      <div class="ds-kv-field">
+        <input class="ds-input ds-mono" type="text" [(ngModel)]="item.value" (ngModelChange)="refreshSnippet()"
+          [ngModelOptions]="{ standalone: true }" [placeholder]="'One of placeholder' | translate" [attr.aria-label]="'One of label' | translate" />
+      </div>
+    }
+    @if (usesValue(item.type)) {
       <div class="ds-kv-field">
         <autocomplete [otherVerified]="keyVerified[i]" [mode]="'value'" [preloaded]="preloadedValues" [collections]="suggestionCollections" [format]="suggestionFormat"
           [key]="item.key" [value]="item.value" [placeholder]="'Value (E.g. Geo data)'"
@@ -743,7 +834,7 @@
       </button>
     }
   </div>
-  @if (item.type != 'Date' && item.type != 'Exists' && valuesNotSuggested(item.key)) {
+  @if (usesValue(item.type) && valuesNotSuggested(item.key)) {
     <div class="ds-search-limits ds-search-limits--row" role="note">
       <svg class="ds-search-limits__icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17h.01"/></svg>
       <div>{{ 'Values not suggested' | translate: { key: item.key } }}</div>

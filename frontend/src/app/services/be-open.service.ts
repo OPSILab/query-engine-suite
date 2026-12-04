@@ -82,16 +82,21 @@ export interface ResultFields {
  *  - distinct: the values of a field with how many times each one is there: { type, field, values: [{ value, count }], hasMore }
  *  - stats: the documents grouped by fields, with their count and sum / avg / min / max of fields:
  *    { type, by, measures, groups: [{ <field>: ..., count, "avg(value)": ... }], hasMore }
+ *  - fields: the fields of the documents found, with how many documents have each one and their types:
+ *    { type, documents, sampled, fields: [{ path, count, types: { string: 12 } }], hasMore }
+ *  - sample: documents found at random: { type, results: [...] }
  *  - pipeline: an aggregation pipeline of MongoDB after the search (only if the Query-Engine allows it):
  *    { type, results: [...], hasMore }
  * Not with page, unwrap, the fields of the results or sort (they are for the list of documents).
  */
-export type AggregateType = 'count' | 'distinct' | 'stats' | 'pipeline';
-export type AggregateOp = 'sum' | 'avg' | 'min' | 'max';
+export type AggregateType = 'count' | 'distinct' | 'stats' | 'fields' | 'sample' | 'pipeline';
+export type AggregateOp = 'sum' | 'avg' | 'min' | 'max' | 'stdDev' | 'distinct';
 export type Aggregation =
   | { type: 'count' }
   | { type: 'distinct'; field: string; sort?: 'count' | 'value'; limit?: number }
-  | { type: 'stats'; by: string[]; measures: { op: AggregateOp; field: string }[]; sort?: { by: string; order: 'asc' | 'desc' }; limit?: number }
+  | { type: 'stats'; by: string[]; measures: { op: AggregateOp; field: string }[]; sort?: { by: string; order: 'asc' | 'desc' }; limit?: number; timezone?: string }
+  | { type: 'fields'; documents?: number; limit?: number }
+  | { type: 'sample'; size?: number }
   | { type: 'pipeline'; stages: any[] };
 
 /** Advanced search sort of the documents (body.sort): at most 3 fields, then _id. */
@@ -100,10 +105,16 @@ export interface SortField {
   order: 'asc' | 'desc';
 }
 
-/** Advanced search options of the body besides the filters: sort of the documents, or an aggregation instead. */
+/**
+ * Advanced search options of the body besides the filters: sort of the documents, or an aggregation instead; match
+ * "any": at least one filter (default: all of them); sameElement: the filters on <path>.<...> on the same element of
+ * the array at that path.
+ */
 export interface AdvancedOptions {
   sort?: SortField[];
   aggregate?: Aggregation;
+  match?: 'any';
+  sameElement?: string;
 }
 
 export interface ResultsPage {
@@ -345,7 +356,11 @@ export class BeopenAPIService {
           if (unwrap.path) params["unwrapPath"] = unwrap.path;
         }
         if (unwrap?.fields?.paths.length) params[unwrap.fields.mode] = unwrap.fields.paths.join(",");
-        const extra = advanced?.aggregate ? { aggregate: advanced.aggregate } : advanced?.sort?.length ? { sort: advanced.sort } : {};
+        const extra = {
+          ...(advanced?.aggregate ? { aggregate: advanced.aggregate } : advanced?.sort?.length ? { sort: advanced.sort } : {}),
+          ...(advanced?.match ? { match: advanced.match } : {}),
+          ...(advanced?.sameElement ? { sameElement: advanced.sameElement } : {}),
+        };
         return { method: "POST", url, params, headers: { visibility }, body: { mongoQuery, ...(page ? { page } : {}), ...(collections ? { collections } : {}), ...extra } };
       }
       case "Query SQL":
@@ -459,7 +474,7 @@ export class BeopenAPIService {
     return firstValueFrom(this.http.get<any>(`${this.queryEngineBaseUrl}/api/collections`))
       .then(res => {
         this.queryEngineLimits = { advancedSearch: positive(res?.limits?.advancedSearch), suggestions: positive(res?.limits?.suggestions) };
-        const known: AggregateType[] = ['count', 'distinct', 'stats', 'pipeline'];
+        const known: AggregateType[] = ['count', 'distinct', 'stats', 'fields', 'sample', 'pipeline'];
         this.aggregationTypes = Array.isArray(res?.aggregations) ? known.filter(type => res.aggregations.includes(type)) : [];
         return res;
       })

@@ -269,9 +269,9 @@ describe("aggregations and visibility, options", () => {
 
     test("GET /collections: the aggregations offered", async () => {
         const offered = async () => (await (await fetch(`${baseUrl}/collections`)).json()).aggregations
-        assert.deepEqual(await offered(), ["count", "distinct", "stats"])
+        assert.deepEqual(await offered(), ["count", "distinct", "stats", "fields", "sample"])
         config.queryOptions.advancedSearchPipeline = true
-        assert.deepEqual(await offered(), ["count", "distinct", "stats", "pipeline"])
+        assert.deepEqual(await offered(), ["count", "distinct", "stats", "fields", "sample", "pipeline"])
     })
 })
 
@@ -288,7 +288,7 @@ describe("the checks alone", () => {
     test("aggregationOption: defaults", () => {
         assert.deepEqual(aggregationOption({ aggregate: { type: "distinct", field: "a" } }), { type: "distinct", field: "a", limit: 100, sort: "count" })
         assert.deepEqual(aggregationOption({ aggregate: { type: "stats", by: "a", measures: [{ op: "count" }, { op: "avg", field: "v" }, { op: "avg", field: "v" }] } }),
-            { type: "stats", by: ["a"], measures: [{ op: "avg", field: "v" }], sort: { by: "count", order: -1 }, limit: 100 })
+            { type: "stats", by: ["a"], byFields: [{ label: "a", path: "a" }], measures: [{ op: "avg", field: "v" }], sort: { by: "count", order: -1 }, limit: 100, timezone: "UTC" })
         assert.deepEqual(aggregationOption({ aggregate: { type: "stats", by: ["a"], sort: { by: "a" } } }).sort, { by: "a", order: 1 })
         assert.equal(aggregationOption({}), undefined)
     })

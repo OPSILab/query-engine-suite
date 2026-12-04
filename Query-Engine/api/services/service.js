@@ -104,14 +104,53 @@ function geojsonFilter(query) {
 
 // The MongoDB filter of an Advanced search in a collection (filterFor), with the file type and the date filters
 // ({ $gte, $lte } with dates: asked one day wider, the documents found then checked as dates, services/dateFilter.js)
-function searchFilter(query, prefix, bucket, visibility) {
+// options (services/aggregate.searchOptions), none: every filter, as always.
+//  - sameElement "data": the filters on data.<...> (not the date filters) together on one element of data
+//    ({ data: { $elemMatch: { ... } } }); not with GeoJSON
+//  - match "any": at least one filter (a $or of the filters, each one as with its file type alone); the date filters
+//    are then checked exactly by MongoDB (dateFilter.mongoDateCondition, $expr): datesChecked, nothing to check after.
+//    Not with a date filter whose path has an index (it can't be checked so): 400.
+function searchFilter(query, prefix, bucket, visibility, options = {}) {
     const format = query.format?.toLowerCase()
     const { format: _format, ...searchedFields } = query
     const { fields, dates } = dateFilter.splitDateFilters(searchedFields, format)
     for (const key in fields)
         if (!(format == "geojson" && key == "coordinates")) // compared as a number already
             fields[key] = textOrNumber(fields[key])
-    return { format, dates, filterFor: c => ({ $and: [formatFilter(fields, format), collectionVisibilityFilter(c, prefix, bucket, visibility)] }) }
+    const visible = c => collectionVisibilityFilter(c, prefix, bucket, visibility)
+    if (options.match != "any" && !options.sameElement)
+        return { format, dates, filterFor: c => ({ $and: [formatFilter(fields, format), visible(c)] }) }
+    // sameElement: the filters on <path>.<...> as one condition { <path>: { $elemMatch } } (with the file type: inside
+    // the rows, as the other fields)
+    let element
+    if (options.sameElement) {
+        if (format == "geojson")
+            throw Object.assign(new Error("sameElement: not with the GeoJSON file type (its fields are already in the same feature)"), { status: 400 })
+        const prefixPath = options.sameElement + "."
+        const inside = Object.keys(fields).filter(key => key.startsWith(prefixPath))
+        if (inside.length) {
+            element = { [options.sameElement]: { $elemMatch: Object.fromEntries(inside.map(key => [key.slice(prefixPath.length), fields[key]])) } }
+            for (const key of inside)
+                delete fields[key]
+        }
+    }
+    if (options.match != "any") {
+        const all = element ? { ...fields, $and: [...(fields.$and || []), element] } : fields
+        return { format, dates, filterFor: c => ({ $and: [formatFilter(all, format), visible(c)] }) }
+    }
+    // match any: the date conditions (one day wider) are in fields.$and, one per date filter, in the order of dates
+    const { $and: wide = [], ...plain } = fields
+    const conditions = Object.entries(plain).map(([key, value]) => formatFilter({ [key]: value }, format))
+    if (element)
+        conditions.push(formatFilter(element, format))
+    dates.forEach((date, i) => {
+        const exact = dateFilter.mongoDateCondition([date], format)
+        if (!exact)
+            throw Object.assign(new Error(`match "any": the date filter ${date.key} has an index in its path, it can't be checked exactly with the others`), { status: 400 })
+        conditions.push({ $and: [formatFilter({ $and: [wide[i]] }, format), { $expr: exact }] })
+    })
+    const any = conditions.length ? { $or: conditions } : {}
+    return { format, dates, datesChecked: true, filterFor: c => ({ $and: [any, visible(c)] }) }
 }
 
 // queryOptions.allowDiskUse: sorts and aggregations may write to disk on MongoDB beyond its memory limit (100 MB)
@@ -310,8 +349,8 @@ module.exports = {
      * Without page: the list, at most ADVANCED_SEARCH_MAX documents per collection (a RESULTS_TRUNCATED warning,
      * with the collection as source, for each one that had more).
      */
-    async mongoQuery(query, prefix, bucket, visibility, page, warnings = [], collections, sort) {
-        const { format, dates, filterFor } = searchFilter(query, prefix, bucket, visibility)
+    async mongoQuery(query, prefix, bucket, visibility, page, warnings = [], collections, sort, filterOptions) {
+        const { format, dates, datesChecked, filterFor } = searchFilter(query, prefix, bucket, visibility, filterOptions)
         const searched = (collections || defaultCollections()).filter(c => storedCollections().includes(c))
         const max = ADVANCED_SEARCH_MAX()
         const limit = page ? page.limit : max
@@ -322,7 +361,7 @@ module.exports = {
             const rows = await mongoErrors(() => collectionModel(c).find(filterFor(c), null, { ...timeLimit(), ...diskUse(sort) }).sort(order).skip(skipOf(c)).limit(limit + 1).lean())
             const results = rows.slice(0, limit)
                 .filter(obj => visibleIn(c, obj, prefix, bucket, visibility))
-                .filter(obj => !dates.length || dateFilter.documentMatches(obj, dates, format))
+                .filter(obj => !dates.length || datesChecked || dateFilter.documentMatches(obj, dates, format))
                 .map(obj => c == "minio" ? withFileInfo(obj) : obj)
                 .map(obj => collections ? { ...obj, _collection: c } : obj)
             return { c, results, more: rows.length > limit }
@@ -342,15 +381,15 @@ module.exports = {
      * Advanced search aggregations (services/aggregate.js): count, distinct, stats, pipeline, on the documents the
      * search finds (searchFilter, as mongoQuery) in each collection, merged. `aggregation`: aggregationOption.
      */
-    async aggregateQuery(query, prefix, bucket, visibility, aggregation, warnings = [], collections) {
-        const { format, dates, filterFor } = searchFilter(query, prefix, bucket, visibility)
+    async aggregateQuery(query, prefix, bucket, visibility, aggregation, warnings = [], collections, filterOptions) {
+        const { format, dates, datesChecked, filterFor } = searchFilter(query, prefix, bucket, visibility, filterOptions)
         const searched = (collections || defaultCollections()).filter(c => storedCollections().includes(c))
         const cap = aggregate.maxResults()
         // date filters: the $match asks for a range wider than the one asked (dates as text); the documents are not read
         // here, so the check of the dates is a stage of MongoDB too (dateFilter.mongoDateCondition), exact as the list
         // of documents. Only a path with a numeric segment can't be written: the range stays wider, with a warning.
-        const exactDates = dates.length ? dateFilter.mongoDateCondition(dates, format) : undefined
-        if (dates.length && !exactDates)
+        const exactDates = dates.length && !datesChecked ? dateFilter.mongoDateCondition(dates, format) : undefined
+        if (dates.length && !datesChecked && !exactDates)
             warnings.push({ kind: "runtime", code: "DATE_FILTER_APPROXIMATE", message: `Date filters (${dates.map(d => d.key).join(", ")}) with an index in the path are applied by MongoDB on the text of the dates, on a wider range: the ${aggregation.type} may count documents of the day before the range and of up to two days after it` })
         const dateStages = exactDates ? [{ $match: { $expr: exactDates } }] : []
         const options = { ...timeLimit(), ...diskUse(true) }
@@ -378,6 +417,24 @@ module.exports = {
                 const { perCollection, over } = capped(await Promise.all(searched.map(c => run(c, aggregate.statsStages(aggregation, cap)))), "groups")
                 const { groups, more } = aggregate.mergeStats(perCollection, aggregation)
                 return { type: "stats", by: aggregation.by, measures: ["count", ...aggregation.measures.map(aggregate.measureLabel)], groups, hasMore: more || over }
+            }
+            case "fields": {
+                const perCollection = await Promise.all(searched.map(c => run(c, aggregate.fieldsStages(aggregation))))
+                const { documents, sampled, fields, more } = aggregate.mergeFields(perCollection, aggregation)
+                return { type: "fields", documents, sampled, fields, hasMore: more }
+            }
+            case "sample": {
+                const perCollection = await Promise.all(searched.map(c => run(c, [{ $sample: { size: aggregation.size } }])))
+                const rows = perCollection.flatMap((rows, i) => rows.map(row => {
+                    const obj = searched[i] == "minio" ? withFileInfo(row) : row
+                    return collections ? { ...obj, _collection: searched[i] } : obj
+                }))
+                // shuffled (Fisher-Yates): with more collections, a sample of all of them
+                for (let i = rows.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [rows[i], rows[j]] = [rows[j], rows[i]]
+                }
+                return { type: "sample", results: rows.slice(0, aggregation.size), hasMore: false }
             }
             case "pipeline": {
                 const perCollection = await Promise.all(searched.map(c => run(c, [...aggregation.stages, { $limit: cap + 1 }])))

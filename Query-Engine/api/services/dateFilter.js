@@ -215,4 +215,4 @@ function mongoDateCondition(dates, format) {
     return { $and: dates.map(date => filterExpr(date, format)) }
 }
 
-module.exports = { splitDateFilters, documentMatches, rowMatches, dateBounds, valuesAt, mongoDateCondition }
+module.exports = { splitDateFilters, documentMatches, rowMatches, dateBounds, valuesAt, mongoDateCondition, timeExpr }

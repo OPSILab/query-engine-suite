@@ -35,6 +35,17 @@
       <div class="ds-results__title">
         <span>{{ 'Matched elements' | translate }}</span>
         <span class="ds-badge">{{ extractedElements.length }}</span>
+        <!-- the results on screen as a file -->
+        <div class="ds-results__download" role="group" [attr.aria-label]="'Download results' | translate"
+          [title]="'Download info' | translate">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 4v11M7 10l5 5 5-5M5 20h14" />
+          </svg>
+          <span>{{ 'Download results' | translate }}</span>
+          <button type="button" class="ds-seg__btn" (click)="downloadResults('csv')">{{ 'Download CSV' | translate }}</button>
+          <button type="button" class="ds-seg__btn" (click)="downloadResults('json')">{{ 'Download JSON' | translate }}</button>
+        </div>
         <!-- One switch for every card (remembered per browser), rather than
                a pair of tabs on each of them. -->
         <div class="ds-seg" role="group" [attr.aria-label]="'Results view' | translate">
@@ -170,4 +181,4 @@
     </div>
   </div>
   }
-</ng-template>
+</ng-template>

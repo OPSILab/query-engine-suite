@@ -129,7 +129,7 @@ describe("collections", () => {
             { id: "api", default: true, advancedSearch: true, simpleSearch: false, sql: true },
             { id: "orion", default: false, advancedSearch: false, simpleSearch: true, sql: false },
             { id: "minio", default: true, advancedSearch: true, simpleSearch: true, sql: true }
-        ], limits: { advancedSearch: 1000, suggestions: 500 }, aggregations: ["count", "distinct", "stats"] })
+        ], limits: { advancedSearch: 1000, suggestions: 500 }, aggregations: ["count", "distinct", "stats", "fields", "sample"] })
         config.queryOptions.defaultCollections = ["orion"]
         config.queryOptions.advancedSearchMaxResults = 5000
         config.queryOptions.suggestionsMaxResults = 200

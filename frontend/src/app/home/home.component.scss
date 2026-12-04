@@ -344,3 +344,22 @@
   font-size: calc(11px * var(--ds-font-scale));
   font-weight: 500;
 }
+
+// Download of the results on screen (CSV / JSON), before the view switch
+.ds-results__download {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 2px 2px 2px 8px;
+  border: 1px solid var(--ds-border);
+  border-radius: 8px;
+  background: var(--ds-bg);
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 500;
+
+  + .ds-seg {
+    margin-left: 0;
+  }
+}

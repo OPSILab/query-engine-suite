@@ -1135,7 +1135,7 @@ describe('record and Date filters (Advanced search)', () => {
     comp.minioQuery(false);
     await flush();
     expect(mongoQueries(http.requests).pop()).toEqual({ city: JSON.stringify({ $exists: true }), kind: 'item' });
-    expect(comp.valueTypes).toEqual(['String', 'Date', 'Exists']);
+    expect(comp.valueTypes).toEqual(['String', 'Number', 'One of', 'Not equal', 'Contains', 'Starts with', 'Date', 'Exists', 'Missing']);
   });
 
   it('UTC checked: the dates typed are UTC (a whole UTC day: from its midnight to the next one); unchecked: local time', async () => {
@@ -1292,6 +1292,127 @@ describe('Advanced search output: sort of the documents, aggregations instead of
     comp.refreshSnippet();
     expect(comp.snippetCode).toMatch(/"aggregate": \{\s*"type": "count"\s*\}/);
     expect(comp.snippetCode).not.toContain('"page"');
+  });
+});
+
+describe('the other filters, at least one filter, same element (Advanced search)', () => {
+  const flush = () => new Promise(resolve => setTimeout(resolve));
+  const queries = (requests: any[]) => requests.filter(r => r.method === 'POST' && r.url.endsWith('/api/query')).map(r => r.options.body);
+
+  it('Number, One of, Not equal, Contains, Starts with, Missing: MongoDB operators as text; without a value: left out', async () => {
+    const { comp, http } = create({ backend: { query: () => [] } });
+    comp.lines = [
+      { key: 'value', type: 'Number', min: '10', max: '' },
+      { key: 'geo', type: 'One of', value: 'IT, FR , ,2020' },
+      { key: 'status', type: 'Not equal', value: 'ok' },
+      { key: 'code', type: 'Not equal', value: '500' },
+      { key: 'name', type: 'Contains', value: 'a.b (1)' },
+      { key: 'city', type: 'Starts with', value: 'Ro' },
+      { key: 'tags', type: 'Missing', value: '' },
+      { key: 'empty', type: 'Number', min: '', max: '' },
+      { key: 'none', type: 'One of', value: ' , ' },
+      { key: 'blank', type: 'Contains', value: '' },
+    ];
+    comp.minioQuery(false);
+    await flush();
+    expect(queries(http.requests)[0].mongoQuery).toEqual({
+      value: JSON.stringify({ $gte: 10 }),
+      geo: JSON.stringify({ $in: ['IT', 'FR', '2020', 2020] }),
+      status: JSON.stringify({ $ne: 'ok' }),
+      code: JSON.stringify({ $nin: ['500', 500] }),
+      name: JSON.stringify({ $regex: 'a\\.b \\(1\\)', $options: 'i' }),
+      city: JSON.stringify({ $regex: '^Ro', $options: 'i' }),
+      tags: JSON.stringify({ $exists: false }),
+    });
+  });
+
+  it('at least one filter and same element: sent only to a Query-Engine that has them', async () => {
+    const { comp, http, api } = create({ backend: { query: () => ({ results: [], hasMore: false }) } });
+    comp.lines = [{ key: 'data.status', value: 'error', type: 'String' }];
+    comp.setMatchAny(true);
+    comp.sameElement = ' data ';
+    comp.minioQuery(false);
+    await flush();
+    expect(queries(http.requests)[0]).toEqual({ mongoQuery: { 'data.status': 'error' }, page: { limit: 50, skip: 0 } });
+    api.aggregationTypes = ['count', 'distinct', 'stats', 'fields', 'sample'];
+    expect(comp.supportsFilterOptions).toBe(true);
+    comp.minioQuery(false);
+    await flush();
+    expect(queries(http.requests)[1]).toEqual({ mongoQuery: { 'data.status': 'error' }, page: { limit: 50, skip: 0 }, match: 'any', sameElement: 'data' });
+    comp.setOutput('count');
+    comp.minioQuery(false);
+    await flush();
+    expect(queries(http.requests)[2]).toEqual({ mongoQuery: { 'data.status': 'error' }, aggregate: { type: 'count' }, match: 'any', sameElement: 'data' });
+  });
+
+  it('stats by period: the time zone of the browser; stdDev and distinct measures', () => {
+    const { comp, api } = create();
+    api.aggregationTypes = ['stats'];
+    comp.setOutput('stats');
+    comp.statsBy = 'created:month, geo';
+    comp.statsMeasures = 'stddev(value), DISTINCT(geo)';
+    const aggregate: any = comp.advancedRequest.options?.aggregate;
+    expect(aggregate.by).toEqual(['created:month', 'geo']);
+    expect(aggregate.measures).toEqual([{ op: 'stdDev', field: 'value' }, { op: 'distinct', field: 'geo' }]);
+    expect(aggregate.timezone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    expect(comp.statsSortOptions).toEqual(['count', 'created:month', 'geo', 'stdDev(value)', 'distinct(geo)']);
+    comp.statsBy = 'geo';
+    expect((comp.advancedRequest.options?.aggregate as any).timezone).toBeUndefined();
+  });
+
+  it('fields: one table (types as text), a warning when sampled; sample: documents as the list', async () => {
+    const fields = { type: 'fields', documents: 2, sampled: true, fields: [{ path: 'name', count: 2, types: { string: 1, number: 1 } }], hasMore: false };
+    const sample = { type: 'sample', results: [{ name: 'a', _collection: 'api' }, { name: 'b', _collection: 'orion' }] };
+    let answer: any = fields;
+    const { comp, http, api, toast } = create({ backend: { query: () => answer } });
+    api.aggregationTypes = ['fields', 'sample'];
+    comp.setOutput('fields');
+    comp.fieldsDocuments = 2;
+    comp.aggregateLimit = 10;
+    comp.minioQuery(true);
+    await flush();
+    expect(queries(http.requests)[0].aggregate).toEqual({ type: 'fields', documents: 2, limit: 10 });
+    expect(comp.extractedElements).toEqual([{ name: 'Aggregate result fields', element: [{ path: 'name', count: 2, types: 'string 1, number 1' }] }]);
+    expect(toast.show).toHaveBeenCalledTimes(1);
+    answer = sample;
+    comp.setOutput('sample');
+    comp.sampleSize = 2;
+    comp.minioQuery(true);
+    await flush();
+    expect(queries(http.requests)[1].aggregate).toEqual({ type: 'sample', size: 2 });
+    expect(comp.extractedElements.map(e => [e.name, e.collection])).toEqual([['a', 'Sources'], ['b', 'Datapoints']]);
+    expect(comp.hasMoreResults).toBe(false);
+  });
+
+  it('ready searches: the new filters, "result", "match", "sameElement"; the button active only with the same output', () => {
+    const presets = QueryEngineComponent.readPresetSearches([
+      {
+        label: 'Errors per day', match: 'any', sameElement: 'data',
+        filters: [{ key: 'value', min: 1, max: 9 }, { key: 'geo', in: ['IT', 'FR'] }, { key: 'status', not: 'ok' }, { key: 'name', contains: 'x' },
+          { key: 'city', startsWith: 'Ro' }, { key: 'tags', exists: false }, { key: 'empty', min: '' }],
+        result: { type: 'stats', by: ['created:day'], measures: [{ op: 'avg', field: 'value' }, 'max(value)'], sort: 'created:day', order: 'asc', limit: 30 },
+      },
+      { label: 'Sorted', filters: [{ key: 'a', value: '1' }], result: { type: 'documents', sort: ['-created', 'value'] } },
+    ]);
+    expect(presets[0].filters).toEqual([
+      { key: 'value', type: 'Number', min: '1', max: '9' }, { key: 'geo', type: 'One of', value: 'IT, FR' },
+      { key: 'status', type: 'Not equal', value: 'ok' }, { key: 'name', type: 'Contains', value: 'x' },
+      { key: 'city', type: 'Starts with', value: 'Ro' }, { key: 'tags', type: 'Missing' },
+    ]);
+    expect(presets[0].result).toMatchObject({ output: 'stats', statsBy: 'created:day', statsMeasures: 'avg(value), max(value)', statsSortBy: 'created:day', statsOrder: 'asc', aggregateLimit: 30, matchAny: true, sameElement: 'data' });
+    expect(presets[1].result).toMatchObject({ output: 'documents', sortText: '-created, value', matchAny: false });
+
+    const { comp } = create();
+    comp.applyPresetSearch(presets[0]);
+    expect(comp.output).toBe('stats');
+    expect(comp.matchAny).toBe(true);
+    expect(comp.lines[0]).toMatchObject({ key: 'value', type: 'Number', min: '1', max: '9' });
+    expect(comp.isPresetActive(presets[0])).toBe(true);
+    comp.statsOrder = 'desc';
+    expect(comp.isPresetActive(presets[0])).toBe(false);
+    comp.applyPresetSearch(presets[1]); // without match: back to the defaults
+    expect([comp.output, comp.sortText, comp.matchAny, comp.sameElement, comp.statsBy]).toEqual(['documents', '-created, value', false, '', '']);
+    expect(comp.presetTitle(presets[0])).toContain('1 ≤ value ≤ 9');
   });
 });
 
