@@ -26,8 +26,11 @@ The `apiConnector` polls the APIs of `apiConnectorConfig.apiUrls` every `pollInt
     maxWindow: 30 * 24 * 3600 * 1000, // optional: the longest span of one request (needs endDateParam)
     alignToDays: false,              // optional: windows of whole UTC days, midnight to midnight (below)
     startDatePrefix: "", endDatePrefix: "", // optional: put before the dates (e.g. "ge" / "lt", below)
-    retryNotFound: false             // optional: ask again, at the next polls, the windows answered 404
+    retryNotFound: false,            // optional: ask again, at the next polls, the windows answered 404
+    in: "query"                      // optional: where the dates go, query | body (with method "post", below)
   },
+  method: "get",                     // optional: get (default) | post, with body (below)
+  body: undefined,                   // optional: the body of a POST (an object: JSON; URLSearchParams: a form)
   pagination: {                      // optional
     offsetParam: "offset",
     limitParam: "limit",
@@ -36,6 +39,38 @@ The `apiConnector` polls the APIs of `apiConnectorConfig.apiUrls` every `pollInt
   }
 }
 ```
+
+### APIs read with a POST
+
+An API that wants a POST: **`method: "post"`**, and its fixed body in **`body`** (an object, sent as JSON; a
+`URLSearchParams`, as a form). Every request of its records is then a POST of that body: each window of an incremental
+API, each page of a paginated one. `queryParams`, the offset and the limit of the pages stay in the query string.
+
+The dates go in the query string too, unless **`incrementalParams.in: "body"`**: then `startDateParam` /
+`endDateParam` are added to the body (the same param for start and end: both dates in a list). `in: "body"` needs
+`method: "post"`: a GET has no body, the dates stay in the query string (a warning in the log). Example, one day per
+request, start and end inclusive:
+
+```js
+{
+  name: "Soller observations",
+  url: "https://observatory.example/stats/external/observatory",
+  method: "post",
+  queryParams: { source: "matomo", report: "all" },
+  incremental: true,
+  incrementalParams: {
+    in: "body",
+    startDateParam: "start_date", endDateParam: "end_date", startDateValue: "2026-01-01",
+    startDateLogic: "inclusive", endDateLogic: "inclusive",
+    startDateFormat: "YYYY-MM-DD", endDateFormat: "YYYY-MM-DD",
+    alignToDays: true, maxWindow: 24 * 3600 * 1000
+  },
+  headers: { "X-API-Key": { type: "bearerToken", value: "<key>" } }
+}
+```
+
+→ `POST …/observatory?source=matomo&report=all` with `{ "start_date": "2026-01-01", "end_date": "2026-01-01" }`, then
+the next day. The records get the dates of their request as with a GET ([below](#request-dates-on-the-records)).
 
 ## How a poll chooses its dates
 
@@ -129,7 +164,7 @@ pagination: {
 ## Request dates on the records
 
 Every record of an incremental poll carries the dates of the request that returned it: the keys `startDateParam` and
-`endDateParam`, with the values sent as query params (for a paginated API, those of that page). They are added to the
+`endDateParam`, with the values sent (in the query string or in the body; for a paginated API, those of that page). They are added to the
 response when it is an object, or to each object of the array, **only if the key is not already there**: a record
 that has its own `date_from` keeps it. A date not sent (e.g. no start date on a first poll without `startDateValue`)
 is not added. Example, `startDateParam: "date_from"`, `endDateParam: "date_to"`:

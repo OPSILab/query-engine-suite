@@ -1,0 +1,762 @@
+{
+  "defaultTheme": "smartera",
+  "fontScale": 1.1,
+  "enableAuthentication": false,
+  "authNotRequired": false,
+  "userFromToken": true,
+  "dashboardBaseURL": "http://localhost:4400",
+  "queryEngineBaseUrl": "http://localhost:3401",
+  "beopenApiBaseUrl": "http://localhost:3401",
+  "sourceConnectorBaseUrl": "http://localhost:3402",
+  "collectionLabels": {
+    "api": "Sources",
+    "orion": "Datapoints",
+    "minio": "MinIO"
+  },
+  "advancedSearchPageSize": 50,
+  "suggestionsPageSize": 100,
+  "notices": {
+    "global": [
+      {
+        "level": "info",
+        "text": {
+          "en": "Demo with mock data: every ready search shows one feature of the Advanced search. Press Apply query after a button.",
+          "it": "Demo con dati mock: ogni ricerca pronta mostra una funzionalità della ricerca avanzata. Dopo un bottone premi Apply query."
+        }
+      }
+    ],
+    "simpleSearch": [
+      "The demo has no live sources (APIs, MinIO, Orion): the Simple search finds nothing here. Use the Advanced search."
+    ],
+    "sqlQuery": [
+      "The demo has no PostgreSQL: the SQL queries don't work here."
+    ]
+  },
+  "presetSearchesLayout": "groups",
+  "presetSearches": [
+    {
+      "group": "1. Filters",
+      "searches": [
+        {
+          "label": "String: observations",
+          "filters": [
+            {
+              "key": "source",
+              "value": "https://api.demo.example/v1/observations"
+            }
+          ]
+        },
+        {
+          "label": "Number: 25–35 °C",
+          "filters": [
+            {
+              "key": "temperature",
+              "min": 25,
+              "max": 35
+            }
+          ]
+        },
+        {
+          "label": "Number: from 30 °C",
+          "filters": [
+            {
+              "key": "temperature",
+              "min": 30
+            }
+          ]
+        },
+        {
+          "label": "Number: up to −5 °C",
+          "filters": [
+            {
+              "key": "temperature",
+              "max": -5
+            }
+          ]
+        },
+        {
+          "label": "One of: Sofia, Plovdiv",
+          "filters": [
+            {
+              "key": "city",
+              "in": [
+                "Sofia",
+                "Plovdiv"
+              ]
+            }
+          ]
+        },
+        {
+          "label": "One of: codes 404, 503",
+          "filters": [
+            {
+              "key": "data.code",
+              "in": [
+                404,
+                503
+              ]
+            }
+          ]
+        },
+        {
+          "label": "Not equal: status ≠ ok",
+          "filters": [
+            {
+              "key": "source",
+              "value": "https://api.demo.example/v1/observations"
+            },
+            {
+              "key": "status",
+              "not": "ok"
+            }
+          ]
+        },
+        {
+          "label": "Not equal: nights ≠ 1",
+          "filters": [
+            {
+              "key": "source",
+              "value": "https://api.demo.example/v1/bookings"
+            },
+            {
+              "key": "booking.nights",
+              "not": 1
+            }
+          ]
+        },
+        {
+          "label": "Contains: model \"pro\"",
+          "filters": [
+            {
+              "key": "sensor.model",
+              "contains": "pro"
+            }
+          ]
+        },
+        {
+          "label": "Starts with: 2025-0…",
+          "filters": [
+            {
+              "key": "dimensions.time",
+              "startsWith": "2025-0"
+            },
+            {
+              "key": "dimensions.geo",
+              "value": "IT"
+            }
+          ]
+        },
+        {
+          "label": "Date: 16 Nov (UTC)",
+          "filters": [
+            {
+              "key": "created",
+              "from": "2026-11-16",
+              "to": "2026-11-17"
+            }
+          ]
+        },
+        {
+          "label": "Date in array: 20 Nov",
+          "filters": [
+            {
+              "key": "data.created",
+              "from": "2026-11-20",
+              "to": "2026-11-21"
+            }
+          ]
+        },
+        {
+          "label": "Date: before 3 Nov (local time)",
+          "filters": [
+            {
+              "key": "created",
+              "to": "2026-11-03",
+              "utc": false
+            }
+          ]
+        },
+        {
+          "label": "Exists: error",
+          "filters": [
+            {
+              "key": "error",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "label": "Missing: humidity",
+          "filters": [
+            {
+              "key": "source",
+              "value": "https://api.demo.example/v1/observations"
+            },
+            {
+              "key": "humidity",
+              "exists": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "group": "2. Filter options",
+      "searches": [
+        {
+          "label": "Any: error or Helsinki",
+          "filters": [
+            {
+              "key": "status",
+              "value": "error"
+            },
+            {
+              "key": "city",
+              "value": "Helsinki"
+            }
+          ],
+          "match": "any"
+        },
+        {
+          "label": "Any: 1 Nov or error",
+          "filters": [
+            {
+              "key": "created",
+              "from": "2026-11-01",
+              "to": "2026-11-02"
+            },
+            {
+              "key": "error",
+              "exists": true
+            }
+          ],
+          "match": "any"
+        },
+        {
+          "label": "All: error and Helsinki",
+          "filters": [
+            {
+              "key": "status",
+              "value": "error"
+            },
+            {
+              "key": "city",
+              "value": "Helsinki"
+            }
+          ]
+        },
+        {
+          "label": "Same element: error 500",
+          "filters": [
+            {
+              "key": "data.status",
+              "value": "error"
+            },
+            {
+              "key": "data.code",
+              "min": 500,
+              "max": 500
+            }
+          ],
+          "sameElement": "data"
+        },
+        {
+          "label": "Any element: error, 500",
+          "filters": [
+            {
+              "key": "data.status",
+              "value": "error"
+            },
+            {
+              "key": "data.code",
+              "min": 500,
+              "max": 500
+            }
+          ]
+        },
+        {
+          "label": "Same element: stats",
+          "filters": [
+            {
+              "key": "data.status",
+              "value": "error"
+            },
+            {
+              "key": "data.code",
+              "min": 500,
+              "max": 500
+            }
+          ],
+          "sameElement": "data",
+          "result": {
+            "type": "stats",
+            "by": [
+              "service"
+            ],
+            "measures": [
+              "count"
+            ],
+            "sort": "count",
+            "order": "desc",
+            "limit": 10
+          }
+        }
+      ]
+    },
+    {
+      "group": "3. Fields of the results",
+      "searches": [
+        {
+          "label": "Select: apps.italy",
+          "filters": [
+            {
+              "key": "source",
+              "value": "https://api.demo.example/v1/appDownloads"
+            }
+          ],
+          "fields": {
+            "mode": "select",
+            "paths": [
+              "month",
+              "apps.italy"
+            ]
+          }
+        },
+        {
+          "label": "Extract: apps.bulgaria",
+          "filters": [
+            {
+              "key": "source",
+              "value": "https://api.demo.example/v1/appDownloads"
+            }
+          ],
+          "fields": {
+            "mode": "extract",
+            "paths": [
+              "apps.bulgaria"
+            ]
+          }
+        },
+        {
+          "label": "Narrow: apps.bosnia",
+          "filters": [
+            {
+              "key": "source",
+              "value": "https://api.demo.example/v1/appDownloads"
+            }
+          ],
+          "fields": {
+            "mode": "narrow",
+            "paths": [
+              "apps.bosnia"
+            ]
+          }
+        },
+        {
+          "label": "Extract: incremental API",
+          "filters": [
+            {
+              "key": "source",
+              "value": "https://api.demo.example/v1/bookings"
+            }
+          ],
+          "fields": {
+            "mode": "extract",
+            "paths": [
+              "booking"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "group": "4. Sort and aggregations",
+      "searches": [
+        {
+          "label": "Sort: warmest first",
+          "filters": [
+            {
+              "key": "source",
+              "value": "https://api.demo.example/v1/observations"
+            }
+          ],
+          "result": {
+            "type": "documents",
+            "sort": "-temperature, city"
+          }
+        },
+        {
+          "label": "Count: per collection",
+          "filters": [
+            {
+              "key": "source",
+              "exists": true
+            }
+          ],
+          "result": {
+            "type": "count"
+          }
+        },
+        {
+          "label": "Count: date in array",
+          "filters": [
+            {
+              "key": "data.created",
+              "from": "2026-11-20",
+              "to": "2026-11-21"
+            }
+          ],
+          "result": {
+            "type": "count"
+          }
+        },
+        {
+          "label": "Count: index in path (warning)",
+          "filters": [
+            {
+              "key": "data.0.created",
+              "from": "2026-11-20",
+              "to": "2026-11-21"
+            }
+          ],
+          "result": {
+            "type": "count"
+          }
+        },
+        {
+          "label": "Distinct: countries",
+          "filters": [
+            {
+              "key": "survey",
+              "value": "tour_occ_nim"
+            }
+          ],
+          "result": {
+            "type": "distinct",
+            "field": "dimensions.geo",
+            "sort": "count",
+            "limit": 50
+          }
+        },
+        {
+          "label": "Distinct: codes in data",
+          "filters": [
+            {
+              "key": "source",
+              "value": "https://api.demo.example/v1/requests"
+            }
+          ],
+          "result": {
+            "type": "distinct",
+            "field": "data.code",
+            "sort": "value",
+            "limit": 50
+          }
+        },
+        {
+          "label": "Distinct: tags",
+          "filters": [
+            {
+              "key": "source",
+              "value": "https://api.demo.example/v1/observations"
+            }
+          ],
+          "result": {
+            "type": "distinct",
+            "field": "tags",
+            "sort": "count",
+            "limit": 50
+          }
+        },
+        {
+          "label": "Stats: nights by country",
+          "filters": [
+            {
+              "key": "survey",
+              "value": "tour_occ_nim"
+            }
+          ],
+          "result": {
+            "type": "stats",
+            "by": [
+              "dimensions.geo",
+              "dimensions.c_resid"
+            ],
+            "measures": [
+              "sum(value)",
+              "avg(value)",
+              "max(value)"
+            ],
+            "sort": "sum(value)",
+            "order": "desc",
+            "limit": 20
+          }
+        },
+        {
+          "label": "Stats: temperature by day",
+          "filters": [
+            {
+              "key": "source",
+              "value": "https://api.demo.example/v1/observations"
+            }
+          ],
+          "result": {
+            "type": "stats",
+            "by": [
+              "created:day"
+            ],
+            "measures": [
+              "avg(temperature)",
+              "min(temperature)",
+              "max(temperature)"
+            ],
+            "sort": "created:day",
+            "order": "asc",
+            "limit": 31
+          }
+        },
+        {
+          "label": "Stats: city and week",
+          "filters": [
+            {
+              "key": "country",
+              "in": [
+                "IT",
+                "BG"
+              ]
+            }
+          ],
+          "result": {
+            "type": "stats",
+            "by": [
+              "city",
+              "created:week"
+            ],
+            "measures": [
+              "avg(temperature)",
+              "stdDev(temperature)",
+              "distinct(status)"
+            ],
+            "sort": "city",
+            "order": "asc",
+            "limit": 40
+          }
+        },
+        {
+          "label": "Stats: downloads by month",
+          "filters": [
+            {
+              "key": "source",
+              "value": "https://api.demo.example/v1/appDownloads"
+            }
+          ],
+          "result": {
+            "type": "stats",
+            "by": [
+              "date:month"
+            ],
+            "measures": [
+              "sum(totals.android)",
+              "sum(totals.ios)"
+            ],
+            "sort": "date:month",
+            "order": "asc",
+            "limit": 24
+          }
+        },
+        {
+          "label": "Stats: downloads by year",
+          "filters": [
+            {
+              "key": "source",
+              "value": "https://api.demo.example/v1/appDownloads"
+            }
+          ],
+          "result": {
+            "type": "stats",
+            "by": [
+              "date:year"
+            ],
+            "measures": [
+              "sum(totals.android)",
+              "avg(totals.ios)"
+            ],
+            "sort": "date:year",
+            "order": "asc",
+            "limit": 10
+          }
+        },
+        {
+          "label": "Fields: request logs",
+          "filters": [
+            {
+              "key": "source",
+              "value": "https://api.demo.example/v1/requests"
+            }
+          ],
+          "result": {
+            "type": "fields",
+            "documents": 1000,
+            "limit": 50
+          }
+        },
+        {
+          "label": "Sample: 5 at random",
+          "filters": [
+            {
+              "key": "source",
+              "value": "https://api.demo.example/v1/observations"
+            }
+          ],
+          "result": {
+            "type": "sample",
+            "size": 5
+          }
+        },
+        {
+          "label": "Pipeline: $bucket",
+          "filters": [
+            {
+              "key": "source",
+              "value": "https://api.demo.example/v1/observations"
+            }
+          ],
+          "result": {
+            "type": "pipeline",
+            "stages": [
+              {
+                "$bucket": {
+                  "groupBy": "$temperature",
+                  "boundaries": [
+                    -20,
+                    0,
+                    10,
+                    20,
+                    30,
+                    40
+                  ],
+                  "default": "other",
+                  "output": {
+                    "count": {
+                      "$sum": 1
+                    },
+                    "cities": {
+                      "$addToSet": "$city"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "label": "Pipeline: $unwind",
+          "filters": [
+            {
+              "key": "source",
+              "value": "https://api.demo.example/v1/requests"
+            }
+          ],
+          "result": {
+            "type": "pipeline",
+            "stages": [
+              {
+                "$unwind": "$data"
+              },
+              {
+                "$group": {
+                  "_id": "$data.endpoint",
+                  "calls": {
+                    "$sum": 1
+                  },
+                  "avgMs": {
+                    "$avg": "$data.durationMs"
+                  },
+                  "errors": {
+                    "$sum": {
+                      "$cond": [
+                        {
+                          "$eq": [
+                            "$data.status",
+                            "error"
+                          ]
+                        },
+                        1,
+                        0
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "$sort": {
+                  "avgMs": -1
+                }
+              },
+              {
+                "$limit": 10
+              }
+            ]
+          }
+        },
+        {
+          "label": "Pipeline: $out (refused)",
+          "filters": [
+            {
+              "key": "source",
+              "value": "https://api.demo.example/v1/observations"
+            }
+          ],
+          "result": {
+            "type": "pipeline",
+            "stages": [
+              {
+                "$out": "copy_of_sources"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "group": "5. Other collections",
+      "searches": [
+        {
+          "label": "Datapoints: Italy",
+          "filters": [
+            {
+              "key": "survey",
+              "value": "tour_occ_nim"
+            },
+            {
+              "key": "dimensions.geo",
+              "value": "IT"
+            }
+          ],
+          "result": {
+            "type": "documents",
+            "sort": "dimensions.time, dimensions.c_resid"
+          }
+        },
+        {
+          "label": "MinIO: GeoJSON files",
+          "filters": [
+            {
+              "key": "features",
+              "exists": true
+            }
+          ]
+        },
+        {
+          "label": "MinIO: all files",
+          "filters": [
+            {
+              "key": "record.bucketName",
+              "value": "public-data"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
