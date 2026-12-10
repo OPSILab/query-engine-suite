@@ -638,6 +638,11 @@ a.ds-external-link:hover .ds-external-link__icon {
   gap: 6px;
   height: calc(5 * 32px + 4 * 6px);
   overflow-y: auto;
+
+  // their height, not shrunk to fit the list: past five the list scrolls
+  > .ds-preset {
+    flex: none;
+  }
 }
 
 // groups / expand: the group buttons

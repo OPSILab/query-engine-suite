@@ -42,6 +42,8 @@ and allows only read operators, `api/services/queryGuards.js`):
 | Contains / Starts with | `{ "$regex": "<text, special characters escaped>", "$options": "i" }` (`^` first for Starts with) |
 | Missing | `{ "$exists": false }` |
 
+**Numbers, true, false, null.** A String value that is a number (`2020`, `1.5`) or `true` / `false` / `null` finds both the value and the same text (`{ "$in": ["2020", 2020] }`): the numbers of a JSON file and the values of a CSV file, which are always text. The operators above are sent as JSON and keep their types.
+
 **At least one filter.** `"match": "any"` in the body: the documents that match **one** of the filters (default
 `"all"`: every one). Each filter is looked for as with its file type alone; the date filters are then checked exactly
 by MongoDB (`dateFilter.mongoDateCondition`), also in the list of documents; a date filter with an index in its path:

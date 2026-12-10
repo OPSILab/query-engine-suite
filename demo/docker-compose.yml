@@ -1,0 +1,59 @@
+# Query-Engine demo: MongoDB with mock data, Query-Engine and frontend, nothing else (no Source-Connector, MinIO,
+# Orion, PostgreSQL or Keycloak). From this folder:
+#   docker compose up -d --build     then open http://localhost:4400
+#   docker compose down -v           stops it and deletes the data (the next "up" loads the mock data again)
+# The Query-Engine and the frontend are built from this repo (../Query-Engine, ../frontend), so the demo shows the
+# code of the current branch. Ports: 4400 frontend, 3401 Query-Engine, 27417 MongoDB (for Compass / mongosh). If you
+# change the Query-Engine port, change queryEngineBaseUrl and beopenApiBaseUrl in frontend/config.json too.
+name: qe-demo
+
+services:
+
+  mongo:
+    image: mongo:4.4 # as in production and in the tests
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:27417:27017"
+    volumes:
+      - mongo-data:/data/db
+      # run only when mongo-data is empty: loads the mock data into the QueryEngineDemo database
+      - ./mongo-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # healthy once the mock data is there
+      test: ["CMD", "mongo", "--quiet", "QueryEngineDemo", "--eval", "quit(db.minio.countDocuments({}) > 0 ? 0 : 1)"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 10s
+
+  query-engine:
+    build:
+      context: ../Query-Engine
+    image: qe-demo/query-engine
+    restart: unless-stopped
+    depends_on:
+      mongo:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3401:3000"
+    volumes:
+      - ./query-engine/config.js:/app/config.js:ro
+
+  frontend:
+    build:
+      context: ../frontend
+      args:
+        BASE_HREF: / # served from the root, no reverse proxy
+    image: qe-demo/frontend
+    restart: unless-stopped
+    depends_on:
+      - query-engine
+    ports:
+      - "127.0.0.1:4400:80"
+    volumes:
+      # read when the page is opened: edit and reload, no rebuild
+      - ./frontend/config.json:/usr/share/nginx/html/assets/config.json:ro
+      - ./frontend/query-examples.json:/usr/share/nginx/html/assets/query-examples.json:ro
+
+volumes:
+  mongo-data:

@@ -1,0 +1,38 @@
+{
+  "sql": [],
+  "graphql": [
+    {
+      "label": "Demo - errors in Rome",
+      "query": [
+        "{",
+        "  sources(filter: \"\"\"{\"city\": \"Roma\", \"status\": \"error\"}\"\"\", limit: 5) {",
+        "    collection",
+        "    sourceId",
+        "    doc(fields: [\"created\", \"temperature\", \"error\"])",
+        "  }",
+        "}"
+      ]
+    },
+    {
+      "label": "Demo - how many observations",
+      "query": "{ sourcesCount(source: \"https://api.demo.example/v1/observations\") }"
+    },
+    {
+      "label": "Demo - MinIO files",
+      "query": "{ sources(collections: [\"minio\"]) { name doc(fields: [\"record\"]) } }"
+    },
+    {
+      "label": "Demo - Finland, summer 2025 (datapoints)",
+      "query": [
+        "{",
+        "  sources(",
+        "    filter: \"\"\"{\"survey\": \"tour_occ_nim\", \"dimensions.geo\": \"FI\", \"dimensions.time\": {\"$regex\": \"^2025-0[6-8]\"}}\"\"\",",
+        "    collections: [\"orion\"]",
+        "  ) {",
+        "    doc(fields: [\"dimensions\", \"value\"])",
+        "  }",
+        "}"
+      ]
+    }
+  ]
+}

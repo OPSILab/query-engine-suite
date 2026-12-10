@@ -1,17 +1,23 @@
 ﻿const logger = require('percocologger')
 const log = logger.info
 
+// The values of the Advanced search filters arrive as text: the operators as JSON ('{"$gte":18}', '{"$in":[...]}'),
+// which are parsed, and the plain values, which stay text. "2020", "true", "null" are left as they are: parsed, they
+// would only match a number / boolean / null, never the same text (all the values of a CSV file are text);
+// service.textOrNumber makes them match both. A JSON string ('"v"') is unquoted.
+const JSON_TEXT = /^\s*[{["]/
 function objectCheck(objs) {
   for (let obj of objs)
-    for (let key in obj)
+    for (let key in obj) {
+      if (typeof obj[key] != "string" || !JSON_TEXT.test(obj[key]))
+        continue
       try {
-        let valueParsed = JSON.parse(obj[key])
-        obj[key] = valueParsed
+        obj[key] = JSON.parse(obj[key])
       }
       catch (error) {
-        logger.error(error)
+        logger.debug(`${key}: not JSON, kept as text`)
       }
-
+    }
 }
 
 async function sleep(ms) {

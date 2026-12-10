@@ -47,11 +47,21 @@ function withFileInfo(obj) {
     return obj
 }
 
-// The Advanced search form sends text: a number typed in a field also matches that number, since numbers are
-// stored as numbers (JSON files, the datapoints' value, ...) and "1234.5" alone would never match 1234.5.
+// The Advanced search form sends text (utils/common.objectCheck leaves the plain values as text): a number typed in a
+// field matches that text and that number, since numbers are stored as numbers (JSON files, the datapoints' value,
+// ...) and as text (CSV files): "1234.5" alone would never match 1234.5, 1234.5 never "1234.5". Likewise true /
+// false / null: the boolean (or null) and the text.
 const NUMBER_TEXT = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/
+const LITERALS = { true: true, false: false, null: null }
 function textOrNumber(value) {
-    return typeof value === "string" && NUMBER_TEXT.test(value.trim()) ? { $in: [value, Number(value)] } : value
+    if (typeof value !== "string")
+        return value
+    const text = value.trim()
+    if (NUMBER_TEXT.test(text))
+        return { $in: [value, Number(text)] }
+    if (Object.prototype.hasOwnProperty.call(LITERALS, text))
+        return { $in: [value, LITERALS[text]] }
+    return value
 }
 
 // Where the fields of an Advanced search are looked for, by file type (see mongoQuery)

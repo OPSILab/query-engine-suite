@@ -11,14 +11,28 @@ function runBodyCheck(body, query = {}) {
 }
 
 describe("bodyCheck", () => {
-    test("parses JSON-encoded values of mongoQuery (and of the query string)", async () => {
+    test("parses the JSON operators of mongoQuery (and of the query string)", async () => {
         const { req, nextCalled } = await runBodyCheck(
-            { mongoQuery: { age: '{"$gte":18}', name: "Anna", count: "3" } },
-            { limit: "10" }
+            { mongoQuery: { age: '{"$gte":18}', city: '{"$in":["IT",2020]}', list: "[1,2]", quoted: '"v"', name: "Anna" } },
+            { range: ' {"$lt":5}' }
         )
         assert.equal(nextCalled, true)
-        assert.deepEqual(req.body.mongoQuery, { age: { $gte: 18 }, name: "Anna", count: 3 })
-        assert.deepEqual(req.query, { limit: 10 })
+        assert.deepEqual(req.body.mongoQuery, { age: { $gte: 18 }, city: { $in: ["IT", 2020] }, list: [1, 2], quoted: "v", name: "Anna" })
+        assert.deepEqual(req.query, { range: { $lt: 5 } })
+    })
+
+    test("leaves numbers, booleans and null as text (service.textOrNumber matches both)", async () => {
+        const { req } = await runBodyCheck(
+            { mongoQuery: { count: "3", year: "2020", active: "false", ok: "true", none: "null", code: "007" } },
+            { limit: "10", unwrap: "true", value: "0" }
+        )
+        assert.deepEqual(req.body.mongoQuery, { count: "3", year: "2020", active: "false", ok: "true", none: "null", code: "007" })
+        assert.deepEqual(req.query, { limit: "10", unwrap: "true", value: "0" })
+    })
+
+    test("keeps as text what only looks like JSON", async () => {
+        const { req } = await runBodyCheck({ mongoQuery: { a: "{not json", b: "[x" } })
+        assert.deepEqual(req.body.mongoQuery, { a: "{not json", b: "[x" })
     })
 
     test("drops the empty range produced by the form", async () => {

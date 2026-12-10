@@ -21,6 +21,10 @@ const DOCS = [
     { name: "map.geojson", record: { bucketName: "public-data" }, features: [{ properties: { city: "Rome" }, geometry: { type: "Polygon", coordinates: [[[12.5, 41.9], [12.6, 41.9]]] } }] },
     { name: "Datapoint", source: "EUROSTAT", fromUrl: "https://eurostat/nama.xml", survey: "NAMA", dimensions: ["Lovech", "Euro per inhabitant", "2020"], value: 1, kind: "item", n: 100 },
     { name: "Text code", source: "https://api.example.org/codes", code: "007" },
+    // a CSV file: every value is text ("2024", "false"); a JSON file with the same values as number / boolean
+    { name: "stations.csv", record: { bucketName: "public-data" }, csv: [{ station: "S06", installed: "2024", active: "false", count: "0" }, { station: "S01", installed: "2023", active: "true", count: "3" }] },
+    { name: "stations.json", record: { bucketName: "public-data" }, json: [{ station: "S06", installed: 2024, active: false, count: 0 }] },
+    { name: "Flags", source: "https://api.example.org/flags", enabled: true, disabled: false, empty: null },
     // an API answering a GeoJSON: its source at the top level, the villages in the features
     {
         name: "Villages", source: "https://api.example.org/villages", type: "FeatureCollection", features: [
@@ -129,6 +133,19 @@ describe("file types", () => {
         assert.deepEqual(names((await search({ n: "1" }, { format: "JSON" })).body), ["Item 1", "public-a.json"]) // JSON rows and top-level fields
         assert.deepEqual(names((await search({ code: "007" })).body), ["Text code"])
         assert.deepEqual(names((await search({ value: "1x" })).body), [])
+    })
+
+    test("numbers, true, false, null typed in the form match the value and the same text (CSV values are text)", async () => {
+        assert.deepEqual(names((await search({ installed: "2024" }, { format: "CSV" })).body), ["stations.csv"])
+        assert.deepEqual(names((await search({ active: "false" }, { format: "CSV" })).body), ["stations.csv"])
+        assert.deepEqual(names((await search({ count: "0" }, { format: "CSV" })).body), ["stations.csv"])
+        assert.deepEqual(names((await search({ installed: "2024", active: "false" }, { format: "JSON" })).body), ["stations.json"])
+        assert.deepEqual(names((await search({ enabled: "true" })).body), ["Flags"])
+        assert.deepEqual(names((await search({ disabled: "false" })).body), ["Flags"])
+        assert.deepEqual(names((await search({ source: "https://api.example.org/flags", empty: "null" })).body), ["Flags"])
+        // the same values with the operators of the form (One of / Not equal) keep their types
+        assert.deepEqual(names((await search({ installed: '{"$in":["2024"]}' }, { format: "CSV" })).body), ["stations.csv"])
+        assert.deepEqual(names((await search({ installed: '{"$in":[2024]}' }, { format: "CSV" })).body), [])
     })
 
     test("MinIO results carry fileName / path / fileType", async () => {
