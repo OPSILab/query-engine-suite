@@ -13,6 +13,7 @@ The Angular app of the Data Space. It reads its settings from `assets/config.jso
 | Page | Route | Shown to | Purpose |
 |---|---|---|---|
 | Query engine | `/` | everyone who can open the app | Simple search, Advanced search, SQL, GraphQL |
+| Welcome | `/welcome` | a new installation (`setup.enabled`), once per browser | the guided setup, the login, or the suite (below) |
 | Status log | `/status-log` | everyone (credentials hidden from non-administrators) | [Status log](status-log.html) |
 | Configuration | `/configuration` | everyone | what can be seen of the Source-Connector configuration, read only (below) |
 | Source connector | `/source-connector` | logged users | rebuild, [reset of the APIs](incremental-apis.html#reset) (incremental or not), [backups of the API data](source-connector.html#backups-of-the-api-data), [Orion queue](orion-notifications.html#the-queue) |
@@ -20,11 +21,28 @@ The Angular app of the Data Space. It reads its settings from `assets/config.jso
 
 Source connector and Cache are hidden from the menu when nobody is logged in, and their routes are guarded.
 
+### Welcome page of a new installation
+
+With `"setup": { "enabled": true }` in `config.json` (the template has it), the first visit of the home page in a
+browser opens `/welcome` instead: three choices - the [guided setup](setup.html) (how to start `setup.cmd` /
+`setup.sh`, and a button that opens it at `setup.url`, default `http://127.0.0.1:4999/`), **Log in** (when the login is
+on), **Start** (the suite). Nothing is asked to the backends from that page, so a suite not configured yet does not
+show errors. Any of the buttons remembers the choice in that browser (`localStorage`, `qe.welcomeDone`) and opens the
+page that was asked (e.g. a link with filters); `/welcome` opens it again. Without `setup.enabled` (or with `false`,
+also from the guided setup, step "Search and security") the page is never shown: an existing `config.json` without
+`setup` behaves as before.
+
+![Welcome page](assets/img/welcome-page.png)
+
 **Configuration.** The sources enabled (MinIO, Orion, external APIs), how often the APIs are polled, and every API:
 url, method, how it is read (single request, paginated, batch), incremental or not and, if it is, the start date
 (`startDateValue`) and the longest window of one request (`maxWindow`; "not applied" without an end date param). It
 comes from `GET /api/config` of the Source-Connector, which shows nothing secret: no headers, keys, tokens or bodies;
-user and password dropped from the urls and the values of the credential-like query params hidden.
+user and password dropped from the urls and the values of the credential-like query params hidden. Below, the card
+**Databases and streams**: the tables, sources, indices and topics of the other connectors (SQL, Cassandra, Redis,
+MongoDB, Elasticsearch, Kafka) - connector, name, source (host, port, database, table: never users, passwords or
+queries) and how it is read (incremental or whole, Redis stream or keys, format of the Kafka messages); "disabled" next
+to the ones of a connector turned off. With an older Source-Connector the page shows only MinIO, Orion and the APIs.
 
 ![Configuration](assets/img/configuration.png)
 
@@ -111,6 +129,21 @@ clears the fields typed before; a button is green only while the filters and the
 with the same filters and different fields (one country each) are told apart. The tooltip of a button shows its full
 name, then one line per filter, then its fields.
 
+`collections` (optional): where the button searches - ids of the collections (`"api"`, `"orion"`, `"minio"`, `"sql"`…),
+a list or a comma-separated text. The button selects them in **Search in** (the others are deselected), so the search
+and the suggestions follow; it is not saved as the user's choice (the next visit starts again from the saved one, or
+from the defaults). A button without `collections` leaves the selection as it is. A group can give them to all its
+searches (`{ "group": "Eurostat", "collections": ["orion"], "searches": [...] }`), a search of the group can have its
+own. Collections the Query-Engine does not have are ignored; none of them: a warning, the selection unchanged. The
+button is green only with exactly its collections selected; the tooltip names them.
+
+```json
+{ "label": "Population 2024", "collections": ["orion"], "filters": [{ "key": "survey", "value": "tps00001" }] }
+```
+
+So the Orion searches can be ready buttons while `queryOptions.defaultCollections` of the Query-Engine leaves the
+datapoints out of the searches by default.
+
 **Groups and layout.** `"group": "<name>"` puts a button in a group; a group can also hold its buttons:
 `{ "group": "Wisita", "searches": [ { "label": …, "filters": … }, … ] }`. `presetSearchesLayout` (next to
 `presetSearches`) decides how they are shown:
@@ -164,6 +197,7 @@ ends, the next page that needs the login goes back to Keycloak. Logout ends the 
 
 | Key | Meaning |
 |---|---|
+| `setup` | `{ "enabled": true, "url": "http://127.0.0.1:4999/" }`: the [welcome page](#welcome-page-of-a-new-installation) of a new installation, and the address of the guided setup |
 | `queryEngineBaseUrl` | base url of the Query-Engine |
 | `graphqlUrl` | GraphQL endpoint, when it is not `{queryEngineBaseUrl}/graphql` (e.g. behind a proxy) |
 | `sourceConnectorBaseUrl` | base url of the Source-Connector (Source connector page) |
@@ -175,7 +209,7 @@ ends, the next page that needs the login goes back to Keycloak. Logout ends the 
 | `keycloak.issuer` | only when the tokens carry another issuer than the realm url of `baseURL` (Keycloak reached through another host name) |
 | `defaultTheme` | `light`, `dark` or `system`, until the user chooses |
 | `fontScale` | text size factor (e.g. `1.5`) |
-| `collectionLabels` | names shown for the collections, e.g. `{ "api": "Sources", "orion": "Datapoints", "minio": "MinIO" }` |
+| `collectionLabels` | names shown for the collections, e.g. `{ "api": "Sources", "orion": "Datapoints", "minio": "MinIO", "sql": "Databases", "cassandra": "Cassandra", "redis": "Redis", "mongodb": "MongoDB", "elasticsearch": "Elasticsearch", "kafka": "Kafka" }` (the defaults); a collection without a name: its id |
 | `advancedSearchPageSize`, `suggestionsPageSize` | page sizes; never above the limits the Query-Engine announces |
 | `presetSearches` | ready Advanced searches, above |
 | `statusLogSince` | `{ "errors": "YYYY-MM-DD", "successes": "YYYY-MM-DD" }`: since when each kind of request is collected, shown on the Status log page |

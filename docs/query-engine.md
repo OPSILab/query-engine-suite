@@ -14,13 +14,56 @@ Source-Connector. Every endpoint is under `/api` (`basePath` in the configuratio
 
 | Kind | Searches | Request |
 |---|---|---|
-| **Simple search** | A word or value anywhere: MinIO files, and live the APIs of `apiConnectorConfig.apiUrls` (their [hidden fields](source-connector.html#hidden-fields-personal-data) as pseudonyms, with `hideFieldsSecret`) and (if enabled) Orion, as `simpleSearchOptions` says | `GET /api/query?value=…` with header `isRawQuery: yes` |
+| **Simple search** | A word or value anywhere: MinIO files, and live the APIs of `apiConnectorConfig.apiUrls` (their [hidden fields](source-connector.html#hidden-fields-personal-data) as pseudonyms, with `hideFieldsSecret`), (if enabled) Orion and the [databases of the connectors](#simple-search-on-the-databases), as `simpleSearchOptions` says | `GET /api/query?value=…` with header `isRawQuery: yes` |
 | **Advanced search** | Key / value filters (text, date range, or just a key: the field exists) on the MongoDB collections, optionally unwrapping arrays and choosing the fields of the results | `POST /api/query?<key>=<value>…` with `{ mongoQuery, page, collections }` in the body |
 | **SQL** | The PostgreSQL tables (only the collections with `toPostgres`) | `POST /api/query` with `{ query }` |
 | **GraphQL** | The Orion datapoints (`datapoints` query, cached) and the sources | `POST /graphql` |
 
 What is left out of a search (a source disabled by the configuration, an API that did not answer, results cut) is
 reported in the `X-Query-Warnings` response header (URI-encoded JSON) and shown by the frontend as a warning.
+
+### Simple search on the APIs with a mapID
+
+The Source-Connector stores the answer of an [API with a mapID](source-connector.html#apis-mapped-by-the-data-model-mapper)
+mapped by the Data Model Mapper. The Simple search reads the APIs live: `simpleSearchOptions.api` as an object chooses
+what it searches in them.
+
+```js
+simpleSearchOptions: {
+  api: { enabled: true, mappedApis: "live" }   // "live" (default): the answer as it is; "mapped": as it is stored
+}
+```
+
+- `"mapped"`: the same request to the mapper (`mapEndpoint`, the token of `authConfig` as for Orion) at every
+  search: slower, the same records as those stored; each result has `record.mapID`. A mapper that fails: `API_ERROR`.
+- An API can choose for itself in `apiUrls`: `simpleSearch: "live"` or `"mapped"` (`false`: never searched).
+- `api: true` / `false` as before.
+
+### Simple search on the databases
+
+The tables and sources of the Source-Connector's [SQL](sql-connector.html), [Redis and Cassandra](cassandra-redis-connectors.html),
+[MongoDB](mongodb-connector.html), [Elasticsearch / OpenSearch](elasticsearch-connector.html), [Kafka](kafka-connector.html) connectors are searched **live** too, like the APIs (not their copies in MongoDB): the Query-Engine reads the same
+blocks of its own config (`sqlConnectorConfig.tables`, `redisConnectorConfig.sources`, `cassandraConnectorConfig.tables`,
+`mongodbConnectorConfig.sources`, `elasticsearchConnectorConfig.indices`, `kafkaConnectorConfig.topics`;
+one `config.js` can serve both backends) and connects with the same code (`utils/sqlClients.js`, `utils/nosqlClients.js`,
+`utils/sourceOrigins.js`: the same files in both, `test/sharedFiles.test.js` checks it). The collection must be
+declared (`collections.sql` / `redis` / `cassandra` / `mongodb` / `elasticsearch` / `kafka`), selected in "Search in", and the visibility public (public data,
+as the APIs).
+
+| `simpleSearchOptions` | Default | How |
+|---|---|---|
+| `sql` | `true` | the database searches: `LIKE %value%` on every column as text (the columns read first with a `SELECT` of no row), at most `maxResults` rows per table (`SQL_TRUNCATED`); then the same comparison as for every source (the value in the JSON of the row, exact case) |
+| `redis` | `true` | the keys of the pattern (`SCAN`, at most `maxRedisKeys`, 10000) and the latest `maxStreamEntries` (1000) entries of a stream, read and compared here (`REDIS_TRUNCATED`) |
+| `cassandra` | `false` | the rows of the table, at most `maxCassandraRows` (10000), read and compared here: Cassandra has no `LIKE` (`CASSANDRA_TRUNCATED`) |
+| `mongodb` | `false` | the documents of the filter, at most `maxMongoDocs` (10000), read and compared here: no search in every field without a text index (`MONGODB_TRUNCATED`) |
+| `elasticsearch` | `true` | the index searches: the query of the source and the value as words in every field (`simple_query_string`) or inside a word (`*value*`), at most `maxResults` hits per index (`ELASTICSEARCH_TRUNCATED`) |
+| `kafka` | `false` | the latest `maxKafkaMessages` (1000) messages of every partition, read by a consumer of a group of its own (nothing committed; a few seconds to join) and compared here; `upsert` / `debezium`: the latest of each key, the deleted ones left out (`KAFKA_TRUNCATED`: older messages, or not all read within `timeout`) |
+
+Each result: `raw` (the row, key or entry, as the connector would store it), `name` (the table / source), `source`
+(the same as in the documents, never the credentials), `record: { from, sql | redis | cassandra | mongodb | elasticsearch | kafka: <name> }`. A table or
+source with `simpleSearch: false` is never searched (`…_EXCLUDED`); a connector turned off with tables configured:
+`…_DISABLED`; a wrong configuration `…_CONFIG`, a failure or `timeout` `…_ERROR`: the other sources are searched
+anyway. Use database users that can only read.
 
 ### Exists filters
 
@@ -158,7 +201,10 @@ wider, the documents found are then checked as dates).
 
 ### Collections
 
-The results can be restricted to some collections: `api`, `orion`, `minio` (`collections` in the body, or
+The results can be restricted to some collections: `api`, `orion`, `minio`, and the other connectors of the
+Source-Connector declared in `config.collections` (e.g. `sql`, the [rows of external databases](sql-connector.html),
+`cassandra`, `redis` ([Cassandra and Redis](cassandra-redis-connectors.html)):
+`sql: { mongo: "sql", toMongo: true }`; not declared, they are unknown) (`collections` in the body, or
 `?collections=api,minio` for the suggestions). `GET /api/collections` tells the frontend which ones exist, which are
 searched by default (`queryOptions.defaultCollections`), which are in PostgreSQL, and the highest page sizes accepted.
 A request without `collections` (older clients) searches the default ones.
@@ -176,6 +222,24 @@ A request without `collections` (older clients) searches the default ones.
 
 There is no limit on the total: a client reads every result page by page, see
 [Advanced search paging](advanced-search-paging.html).
+
+### A request cancelled by its client
+
+When the client goes away before the answer (the **Cancel** of the frontend aborts its request, a closed tab, a
+stopped `curl`), the Query-Engine stops the work of that request instead of letting it run up to `mongoMaxTimeMS`:
+
+- **MongoDB**: every query of the searches (Advanced search, aggregations, GraphQL, suggestions) carries the comment
+  `qe-request:<id>` of its request; the operations with that comment are found with `$currentOp` and stopped with
+  `killOp`. The user of the Query-Engine kills its own operations, no special role needed; MongoDB 4.2 and later
+  (4.4 too). A query that had not started yet does not start.
+- **PostgreSQL** (SQL query): taken out of the queue of the connection, or stopped with `pg_cancel_backend` from a
+  short connection of the same user.
+- **Simple search**: the live requests (APIs, Orion, Data Model Mapper) are aborted, no other MinIO file is read. The
+  live searches of the databases of the connectors end by themselves (they read a bounded number of rows).
+
+The log says `Request cancelled by the client: <method> <url>, <n> MongoDB operations stopped`. Behind nginx the
+cancel reaches the Query-Engine as it is (`proxy_ignore_client_abort` off, its default). The code:
+`api/services/requestCancel.js`.
 
 ## Endpoints
 

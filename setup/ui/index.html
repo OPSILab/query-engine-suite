@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Query Engine Suite — configurazione guidata</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">QE</span>
+      <div>
+        <div class="product">Query Engine Suite</div>
+        <div class="subtitle" id="subtitle"></div>
+      </div>
+    </div>
+    <div class="lang" role="group" aria-label="Lingua / Language">
+      <button type="button" data-lang="it">IT</button>
+      <button type="button" data-lang="en">EN</button>
+    </div>
+  </header>
+  <div class="layout">
+    <nav class="steps" id="steps" aria-label="Passi"></nav>
+    <main id="main" tabindex="-1">
+      <p class="loading">…</p>
+    </main>
+  </div>
+  <script src="fields.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

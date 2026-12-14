@@ -13,6 +13,7 @@ Each part has its own Docker Compose files:
 | `Source-Connector` | `docker-compose.yml`, `docker-compose.dev.yml`, `docker-compose.prod.yml` | Source-Connector, MongoDB, PostgreSQL |
 | `frontend` | `docker-compose.yml` (nginx, `nginx.conf`) | the frontend |
 | `Query-Engine`, `Source-Connector` | `docker-compose.test.yml` | throwaway databases for the [tests](testing.html) only |
+| `demo` | `docker-compose.yml` (built from the repo), `docker-compose.hub.yml` (the images `engineeringopsilab/query-engine-suite-demo-*` of Docker Hub, built by the CI at every change on `master`) | the demo: MongoDB with mock data, Query-Engine, frontend (`demo/README.md`) |
 
 ## Example
 
@@ -31,3 +32,5 @@ docker compose up -d
   on the port of the Source-Connector: `sourceConnectorPort` if set, else `port` (as published by Docker).
 - The Data Model Mapper has `sessionLocation.filesystem` or `sessionLocation.mongo` set to `true`.
 - Run a single Source-Connector instance: the [Orion queue](orion-notifications.html#the-queue) is in memory.
+- Tables of Snowflake or BigQuery: their drivers are not in the images; build them with `SQL_DRIVERS` (in the `.env`
+  next to `docker-compose.yml`, e.g. `SQL_DRIVERS=snowflake-sdk`), see the [SQL connector](sql-connector.html).

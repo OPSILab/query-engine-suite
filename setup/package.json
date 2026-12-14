@@ -1,0 +1,12 @@
+{
+  "name": "query-engine-suite-setup",
+  "private": true,
+  "description": "The setup wizard of the Query Engine Suite: setup.cmd / setup.sh in the folder above",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

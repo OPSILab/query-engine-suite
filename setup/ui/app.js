@@ -1,0 +1,600 @@
+// The setup wizard in the browser: the steps of fields.js, the values read from the files (GET /api/state), the
+// "Test" buttons (POST /api/check), the summary of the changes and the save (POST /api/save). Only the fields changed
+// by the user are written (and those that depend on them).
+(function () {
+    const { STEPS } = window.SETUP_MODEL
+
+    const TEXT = {
+        it: {
+            subtitle: "Configurazione guidata", next: "Avanti", back: "Indietro", test: "Prova", testing: "Prova in corso…",
+            advanced: "Mostra anche le opzioni avanzate", generate: "Genera", show: "Mostra", hide: "Nascondi",
+            computed: "Valore calcolato nel file:", replace: "Sostituisci", keep: "Tieni il valore del file",
+            remove: "Rimuovi", entryNew: "Nuova voce", entryComputed: "Voce scritta come codice nel file (non modificabile qui)",
+            files: "I file", file: "File", status: "Stato", exists: "esiste, viene aggiornato", created: "non esiste: verrà creato dal modello",
+            via: "configurazione condivisa, in", notEditable: "non modificabile dalla configurazione guidata",
+            shared: "Source-Connector e Query-Engine usano lo stesso file di configurazione: ogni valore comune viene scritto una volta sola.",
+            noChanges: "Nessuna modifica: non c'è niente da salvare.", save: "Salva", saving: "Salvataggio…",
+            savedTitle: "Configurazione salvata", backup: "copia di sicurezza", newFile: "creato",
+            nextSteps: "E adesso", nextStepsText: "Riavvia i servizi perché leggano la nuova configurazione: con Docker, nella cartella di ciascun servizio, docker compose up -d (o restart); senza Docker, npm start in Source-Connector e Query-Engine. Il frontend legge il suo config.json all'apertura della pagina.",
+            openFrontend: "Apri il frontend", close: "Chiudi la configurazione guidata", closed: "La configurazione guidata è chiusa: puoi chiudere questa scheda.",
+            unsaved: "Ci sono modifiche non salvate", required: "Campo obbligatorio", invalidJson: "JSON non valido",
+            invalidUrl: "Deve iniziare con http:// o https://", changed: "cambiata", masked: "•••••", unset: "(vuoto)",
+            welcomeStart: "Iniziamo", tips: "Suggerimenti",
+            tipsText: "Ogni passo ha una spiegazione e degli esempi. I pulsanti Prova controllano subito se un servizio risponde. Puoi saltare i passi che non ti servono e tornarci quando vuoi: niente viene scritto finché non premi Salva nell'ultimo passo.",
+            loadError: "Impossibile leggere la configurazione", saveError: "Non salvato", stepDone: "fatto",
+            driverMissing: "Il driver {pkg} non viene installato con la suite (è grande, circa 130 MB): senza, questa tabella non viene letta.",
+            driverInstalled: "Driver {pkg} installato in: {where}.", driverPartly: "Manca ancora in: {where}.",
+            driverInstall: "Installa il driver su questo computer", driverInstalling: "Installazione in corso, può richiedere qualche minuto…",
+            driverDone: "Installato: riavvia il Source-Connector e il Query-Engine perché lo usino.", driverFailed: "Installazione non riuscita",
+            driverDocker: "Con Docker un'installazione qui non entra nei container: costruisci le immagini con --build-arg SQL_DRIVERS=\"{pkg}\" (vedi la documentazione del connettore SQL)."
+        },
+        en: {
+            subtitle: "Guided setup", next: "Next", back: "Back", test: "Test", testing: "Testing…",
+            advanced: "Show the advanced options too", generate: "Generate", show: "Show", hide: "Hide",
+            computed: "Value computed in the file:", replace: "Replace", keep: "Keep the value of the file",
+            remove: "Remove", entryNew: "New entry", entryComputed: "Entry written as code in the file (not editable here)",
+            files: "The files", file: "File", status: "Status", exists: "exists, it is updated", created: "does not exist: it will be made from the template",
+            via: "shared configuration, in", notEditable: "cannot be changed by the guided setup",
+            shared: "Source-Connector and Query-Engine use the same configuration file: every common value is written once.",
+            noChanges: "No changes: there is nothing to save.", save: "Save", saving: "Saving…",
+            savedTitle: "Configuration saved", backup: "backup copy", newFile: "created",
+            nextSteps: "What now", nextStepsText: "Restart the services so that they read the new configuration: with Docker, in the folder of each service, docker compose up -d (or restart); without Docker, npm start in Source-Connector and Query-Engine. The frontend reads its config.json when the page is opened.",
+            openFrontend: "Open the frontend", close: "Close the guided setup", closed: "The guided setup is closed: you can close this tab.",
+            unsaved: "There are unsaved changes", required: "Required", invalidJson: "Invalid JSON",
+            invalidUrl: "It must start with http:// or https://", changed: "changed", masked: "•••••", unset: "(empty)",
+            welcomeStart: "Let's start", tips: "Tips",
+            tipsText: "Every step has an explanation and examples. The Test buttons check at once whether a service answers. You can skip the steps you do not need and come back whenever you want: nothing is written until you press Save in the last step.",
+            loadError: "The configuration could not be read", saveError: "Not saved", stepDone: "done",
+            driverMissing: "The driver {pkg} is not installed with the suite (it is large, about 130 MB): without it this table is not read.",
+            driverInstalled: "Driver {pkg} installed in: {where}.", driverPartly: "Still missing in: {where}.",
+            driverInstall: "Install the driver on this computer", driverInstalling: "Installing, it can take a few minutes…",
+            driverDone: "Installed: restart the Source-Connector and the Query-Engine so that they use it.", driverFailed: "Installation failed",
+            driverDocker: "With Docker an installation here does not get into the containers: build the images with --build-arg SQL_DRIVERS=\"{pkg}\" (see the documentation of the SQL connector)."
+        }
+    }
+
+    const ui = {
+        lang: (() => { try { return localStorage.getItem("qe-setup-lang") || (navigator.language || "it").slice(0, 2) } catch { return "it" } })() == "en" ? "en" : "it",
+        step: 0,
+        advanced: false,
+        server: null,      // GET /api/state
+        values: {},        // field id -> value in the form
+        original: {},      // field id -> value read
+        computed: {},      // field id -> source of a value computed in the file (not replaced)
+        replaced: {},      // field id -> true: the computed value is replaced
+        checks: {},        // check key -> { ok, message } | "wait"
+        saved: null,
+        errors: {},
+        drivers: null,     // GET /api/drivers: client -> { package, sc, qe }
+        installing: {},    // client -> "wait" | the answer of POST /api/drivers
+        open: new Set()    // the entries opened by the user
+    }
+
+    const t = key => TEXT[ui.lang][key] || key
+    const tr = text => text && typeof text == "object" ? text[ui.lang] : text || ""
+    const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value))
+    const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
+    const isComputed = v => v !== null && typeof v == "object" && typeof v.$computed == "string"
+    const SECRET_KEY = /pass|secret|token|api[-_]?key|access[-_]?key|authorization/i
+
+    function el(tag, attrs = {}, ...children) {
+        const node = document.createElement(tag)
+        for (const [key, value] of Object.entries(attrs)) {
+            if (value === undefined || value === null || value === false) continue
+            if (key.startsWith("on")) node.addEventListener(key.slice(2), value)
+            else if (key == "class") node.className = value
+            else if (key == "text") node.textContent = value
+            else node.setAttribute(key, value === true ? "" : value)
+        }
+        for (const child of children.flat())
+            if (child !== null && child !== undefined && child !== false)
+                node.append(child instanceof Node ? child : document.createTextNode(String(child)))
+        return node
+    }
+
+    // ---- reading the files
+
+    function api(state) {
+        return {
+            layout: state.layout,
+            get(file, ...path) {
+                let value = state.files[file]?.values
+                for (const key of path) {
+                    if (value === null || typeof value != "object" || isComputed(value)) return undefined
+                    value = value[key]
+                }
+                return value
+            }
+        }
+    }
+
+    const allFields = () => STEPS.flatMap(step => step.fields.filter(f => f.id))
+
+    function readField(field, files) {
+        if (field.read) return field.read(files)
+        for (const [file, ...path] of field.targets || []) {
+            const value = files.get(file, ...path)
+            if (value !== undefined) return value
+        }
+        return undefined
+    }
+
+    function load(state) {
+        ui.server = state
+        const files = api(state)
+        ui.values = {}; ui.original = {}; ui.computed = {}; ui.replaced = {}
+        for (const field of allFields()) {
+            let value = readField(field, files)
+            if (isComputed(value)) {
+                ui.computed[field.id] = value.$computed
+                value = field.type == "entries" ? [] : ""
+            }
+            if (field.type == "entries" && !Array.isArray(value)) value = []
+            if (field.type == "multi" && !Array.isArray(value)) value = []
+            ui.values[field.id] = clone(value)
+            ui.original[field.id] = clone(value)
+        }
+    }
+
+    // ---- what changes
+
+    function fieldWrites(field, value, files) {
+        if (field.write) return field.write(value, files, ui.values)
+        return (field.targets || []).map(([file, ...path]) => ({ file, path, value }))
+    }
+
+    function normalized(field, value) {
+        if (field.type == "number") return value === "" || value === null || value === undefined ? undefined : Number(value)
+        if (field.type == "list") return Array.isArray(value) ? value : String(value || "").split(",").map(s => s.trim()).filter(Boolean)
+        return value
+    }
+
+    const visible = (field, values = ui.values) => !field.when || field.when(values)
+
+    // The changes: { sc: [{ path, value }], qe, fe }, only those that differ from the files
+    function changes() {
+        const files = api(ui.server)
+        const out = { sc: [], qe: [], fe: [] }
+        const touched = new Set(allFields().filter(f => !same(ui.values[f.id], ui.original[f.id])).map(f => f.id))
+        // the Keycloak addresses of the frontend follow the url and the realm
+        if (touched.has("idmHost") || touched.has("authRealm")) touched.add("feKeycloak")
+        for (const field of allFields()) {
+            if (!touched.has(field.id) || !visible(field)) continue
+            if (ui.computed[field.id] !== undefined && !ui.replaced[field.id]) continue
+            const value = normalized(field, ui.values[field.id])
+            if (value === undefined && field.type == "number") continue
+            for (const write of fieldWrites(field, value, files)) {
+                if (write.value === undefined || same(files.get(write.file, ...write.path), write.value)) continue
+                const list = out[write.file]
+                if (!list.some(c => same(c.path, write.path))) list.push({ path: write.path, value: write.value })
+            }
+        }
+        return out
+    }
+
+    // the changes, one per file and path (sc and qe are one file when the configuration is shared)
+    function changeCount() {
+        const all = changes()
+        const shared = ui.server.layout == "shared"
+        const qe = shared ? all.qe.filter(c => !all.sc.some(s => same(s.path, c.path))) : all.qe
+        return all.sc.length + qe.length + all.fe.length
+    }
+
+    function problems() {
+        const list = []
+        for (const field of allFields()) {
+            if (!visible(field)) continue
+            const value = ui.values[field.id]
+            if (field.type == "url" && value && !/^https?:\/\//i.test(value)) list.push([field, t("invalidUrl")])
+            if (field.type == "entries")
+                (value || []).forEach((entry, index) => {
+                    if (isComputed(entry)) return
+                    for (const f of field.entry)
+                        if (f.required && f.path && (!f.when || f.when(entry)) && (getPath(entry, f.path) === undefined || getPath(entry, f.path) === ""))
+                            list.push([field, `${tr(field.label)} ${index + 1}: ${tr(f.label)} — ${t("required")}`])
+                })
+        }
+        for (const [key, message] of Object.entries(ui.errors)) if (message) list.push([{ id: key, label: key }, message])
+        return list
+    }
+
+    // ---- entries (APIs, tables...)
+
+    function getPath(object, path) {
+        return path.reduce((value, key) => value === null || value === undefined ? undefined : value[key], object)
+    }
+    function setPath(object, path, value) {
+        let current = object
+        for (const key of path.slice(0, -1)) {
+            if (current[key] === null || typeof current[key] != "object" || Array.isArray(current[key])) current[key] = {}
+            current = current[key]
+        }
+        if (value === undefined || value === "") delete current[path[path.length - 1]]
+        else current[path[path.length - 1]] = value
+    }
+    function entryValue(f, entry) {
+        if (f.read) return f.read(entry)
+        const value = getPath(entry, f.path)
+        if (f.type == "list") return Array.isArray(value) ? value.join(", ") : value ?? ""
+        if (f.type == "json") return value === undefined ? "" : JSON.stringify(value, null, 2)
+        return value
+    }
+    function setEntryValue(f, entry, raw) {
+        if (f.write) return Object.assign(entry, f.write(raw, entry))
+        let value = raw
+        if (f.type == "number") value = raw === "" ? undefined : Number(raw)
+        if (f.type == "list") value = String(raw).split(",").map(s => s.trim()).filter(Boolean)
+        if (f.type == "checkbox") value = raw ? true : undefined
+        setPath(entry, f.path, value)
+        // empty objects left by the removed values: gone
+        for (let i = f.path.length - 1; i > 0; i--) {
+            const parent = getPath(entry, f.path.slice(0, i))
+            if (parent && typeof parent == "object" && !Array.isArray(parent) && !Object.keys(parent).length) setPath(entry, f.path.slice(0, i), undefined)
+        }
+    }
+
+    // ---- rendering
+
+    function input(field, value, onChange, key = field.id) {
+        const id = "f_" + key
+        if (field.type == "checkbox")
+            return el("label", { class: "check", for: id }, el("input", { type: "checkbox", id, checked: !!value, onchange: e => onChange(e.target.checked) }), el("span", {}, tr(field.label)))
+        if (field.type == "select") {
+            const options = field.options
+            const index = Math.max(0, options.findIndex(o => same(o.value, value)))
+            return el("select", { id, onchange: e => onChange(options[Number(e.target.value)].value) },
+                options.map((o, i) => el("option", { value: i, selected: i == index }, tr(o.label))))
+        }
+        if (field.type == "json") {
+            const area = el("textarea", { id, spellcheck: "false", oninput: e => {
+                const text = e.target.value
+                try {
+                    const parsed = text.trim() ? JSON.parse(text) : undefined
+                    delete ui.errors[key]
+                    area.nextSibling?.classList?.contains("error-text") && area.nextSibling.remove()
+                    onChange(parsed, true)
+                }
+                catch {
+                    ui.errors[key] = `${tr(field.label)}: ${t("invalidJson")}`
+                    if (!area.nextSibling?.classList?.contains("error-text")) area.after(el("div", { class: "error-text" }, t("invalidJson")))
+                }
+            } })
+            area.value = typeof value == "string" ? value : value === undefined ? "" : JSON.stringify(value, null, 2)
+            return area
+        }
+        const type = field.type == "password" ? "password" : field.type == "number" ? "number" : field.type == "url" ? "url" : "text"
+        const box = el("input", { type, id, value: Array.isArray(value) ? value.join(", ") : value ?? "", autocomplete: "off", spellcheck: "false", step: field.type == "number" ? "any" : undefined,
+            oninput: e => onChange(e.target.value, true) })
+        if (field.type != "password" && !field.generate) return box
+        const extra = []
+        if (field.type == "password")
+            extra.push(el("button", { type: "button", class: "btn small", onclick: e => { box.type = box.type == "password" ? "text" : "password"; e.target.textContent = box.type == "password" ? t("show") : t("hide") } }, t("show")))
+        if (field.generate)
+            extra.push(el("button", { type: "button", class: "btn small", onclick: () => {
+                const bytes = crypto.getRandomValues(new Uint8Array(24))
+                box.value = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("")
+                onChange(box.value)
+            } }, t("generate")))
+        return el("div", { class: "inline" }, box, ...extra)
+    }
+
+    function fieldBlock(field) {
+        if (field.type == "hidden") return null
+        if (ui.computed[field.id] !== undefined && !ui.replaced[field.id])
+            return el("div", { class: "field" },
+                el("label", { class: "title" }, tr(field.label)),
+                el("div", { class: "computed" }, el("span", {}, t("computed")), el("code", {}, ui.computed[field.id]),
+                    el("button", { type: "button", class: "btn small", onclick: () => { ui.replaced[field.id] = true; render() } }, t("replace"))))
+        if (field.type == "entries") return entriesBlock(field)
+        const onChange = (value, typing) => {
+            ui.values[field.id] = field.type == "list" ? String(value).split(",").map(s => s.trim()).filter(Boolean) : value
+            if (!typing) render()
+            else updateNav()
+        }
+        if (field.type == "multi") {
+            const options = typeof field.options == "function" ? field.options(ui.values) : field.options
+            const current = ui.values[field.id] || []
+            return el("div", { class: "field" }, el("div", { class: "title" }, el("strong", {}, tr(field.label))),
+                el("div", { class: "multi" }, options.map(option => el("label", { class: "check" },
+                    el("input", { type: "checkbox", checked: current.includes(option), onchange: e => {
+                        const set = new Set(ui.values[field.id] || [])
+                        e.target.checked ? set.add(option) : set.delete(option)
+                        ui.values[field.id] = options.filter(o => set.has(o)).concat([...set].filter(o => !options.includes(o)))
+                        render()
+                    } }), el("span", {}, option)))),
+                field.help && el("div", { class: "help" }, tr(field.help)))
+        }
+        const control = input(field, ui.values[field.id], onChange)
+        return el("div", { class: "field" },
+            field.type == "checkbox" ? null : el("label", { class: "title", for: "f_" + field.id }, tr(field.label)),
+            control,
+            field.help && el("div", { class: "help" }, tr(field.help)),
+            ui.computed[field.id] !== undefined ? el("button", { type: "button", class: "btn small", onclick: () => { ui.replaced[field.id] = false; ui.values[field.id] = ui.original[field.id]; render() } }, t("keep")) : null)
+    }
+
+    // ---- the drivers not installed with the suite (Snowflake, BigQuery)
+
+    const SERVICES = { sc: "Source-Connector", qe: "Query-Engine" }
+    const fillText = (text, params) => text.replace(/\{(\w+)\}/g, (all, name) => params[name] ?? all)
+
+    function driverBlock(client) {
+        const status = ui.drivers?.[client]
+        if (!status) return null
+        const pkg = status.package
+        const services = Object.keys(SERVICES).filter(key => status[key] !== undefined)
+        const where = keys => keys.map(key => SERVICES[key]).join(", ")
+        const done = services.filter(key => status[key]), missing = services.filter(key => !status[key])
+        const installing = ui.installing[client]
+        const failed = installing && installing != "wait" ? Object.entries(installing.results || {}).filter(([, r]) => !r.ok) : []
+        return el("div", { class: "field wide driver" },
+            missing.length ? el("div", {}, fillText(t("driverMissing"), { pkg })) : null,
+            done.length ? el("div", {}, "✓ " + fillText(t("driverInstalled"), { pkg, where: where(done) })) : null,
+            done.length && missing.length ? el("div", {}, fillText(t("driverPartly"), { where: where(missing) })) : null,
+            installing && installing != "wait" && !failed.length && !installing.error ? el("div", {}, t("driverDone")) : null,
+            installing?.error || failed.length ? el("div", { class: "result bad" }, "✗ " + t("driverFailed"),
+                installing.error ? el("div", {}, installing.error) : null,
+                failed.map(([key, r]) => el("pre", {}, `${SERVICES[key]}:\n${r.output || ""}`))) : null,
+            missing.length ? el("button", { type: "button", class: "btn small", disabled: installing == "wait", onclick: async () => {
+                ui.installing[client] = "wait"; render()
+                try {
+                    const response = await fetch("/api/drivers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ client }) })
+                    const answer = await response.json()
+                    ui.installing[client] = response.ok ? answer : { error: answer.error || response.statusText }
+                    ui.drivers = await (await fetch("/api/drivers")).json()
+                }
+                catch (error) {
+                    ui.installing[client] = { error: error.message }
+                }
+                render()
+            } }, installing == "wait" ? t("driverInstalling") : t("driverInstall")) : null,
+            el("div", { class: "help" }, fillText(t("driverDocker"), { pkg })))
+    }
+
+    function entriesBlock(field) {
+        const list = ui.values[field.id] || []
+        const cards = list.map((entry, index) => {
+            if (isComputed(entry))
+                return el("div", { class: "computed" }, t("entryComputed"), el("code", {}, entry.$computed.slice(0, 80)))
+            const body = el("div", { class: "body" })
+            const fill = () => {
+                body.replaceChildren(el("div", { class: "grid2" }, field.entry.filter(f => !f.when || f.when(entry)).map(f => {
+                    if (f.type == "driver") return driverBlock(entry.client)
+                    const key = `${field.id}_${index}_${f.id}`
+                    const control = input(f, entryValue(f, entry), (value, typing) => {
+                        setEntryValue(f, entry, value)
+                        if (typing) { updateNav(); summary.firstChild.textContent = field.title(entry) || t("entryNew") }
+                        else fill()
+                    }, key)
+                    return el("div", { class: "field" },
+                        f.type == "checkbox" ? null : el("label", { class: "title", for: "f_" + key }, tr(f.label) + (f.required ? " *" : "")),
+                        control, f.help && el("div", { class: "help" }, tr(f.help)))
+                })),
+                el("button", { type: "button", class: "btn small danger", onclick: () => { list.splice(index, 1); ui.open.clear(); render() } }, t("remove")))
+            }
+            const summary = el("summary", {}, el("span", {}, field.title(entry) || t("entryNew")))
+            fill()
+            // open: a new entry, or one the user opened (it stays open when the page is drawn again)
+            const openKey = `${field.id}_${index}`
+            const details = el("details", { class: "entry", open: !field.title(entry) || ui.open.has(openKey) }, summary, body)
+            details.addEventListener("toggle", () => details.open ? ui.open.add(openKey) : ui.open.delete(openKey))
+            return details
+        })
+        return el("div", { class: "field" },
+            el("div", { class: "card-head" }, el("h2", {}, tr(field.label)),
+                el("button", { type: "button", class: "btn small", onclick: () => { list.push({}); ui.values[field.id] = list; render() } }, "+ " + tr(field.add))),
+            cards)
+    }
+
+    function checkButton(group) {
+        const key = tr(group.group)
+        const result = ui.checks[key]
+        const button = el("button", { type: "button", class: "btn small", disabled: result == "wait", onclick: async () => {
+            ui.checks[key] = "wait"; render()
+            try {
+                const response = await fetch("/api/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: group.check.kind, params: group.check.params(normalizedValues()) }) })
+                ui.checks[key] = await response.json()
+            }
+            catch (error) {
+                ui.checks[key] = { ok: false, message: error.message }
+            }
+            render()
+        } }, result == "wait" ? t("testing") : t("test"))
+        return { button, result }
+    }
+
+    const normalizedValues = () => Object.fromEntries(allFields().map(f => [f.id, normalized(f, ui.values[f.id])]))
+
+    // the fields of a step in cards: a group starts a card (with its Test button)
+    function stepCards(step) {
+        const cards = []
+        let current = { head: null, fields: [], check: null, advanced: false }
+        const flush = () => { if (current.fields.length || current.head) cards.push(current) }
+        for (const field of step.fields) {
+            if (field.group) {
+                flush()
+                current = { head: tr(field.group), fields: [], check: field.check ? checkButton(field) : null, advanced: !!field.advanced }
+                continue
+            }
+            if (field.advanced && !ui.advanced) continue
+            if (!visible(field)) continue
+            const block = fieldBlock(field)
+            if (block) current.fields.push(block)
+            // a field with its own check (MongoDB): its button under it
+            if (field.check) {
+                const { button, result } = checkButton({ group: field.label, check: field.check })
+                current.fields.push(el("div", { class: "field" }, button, resultBox(result)))
+            }
+        }
+        flush()
+        return cards.filter(card => !(card.advanced && !ui.advanced) && card.fields.length).map(card => el("section", { class: "card" },
+            card.head ? el("div", { class: "card-head" }, el("h2", {}, card.head), card.check?.button) : null,
+            card.fields, card.check ? resultBox(card.check.result) : null))
+    }
+
+    // what the usual errors of the Test buttons mean
+    const HINTS = {
+        it: [
+            [/ECONNREFUSED/, "Nessun servizio risponde a quell'indirizzo e porta: è avviato? la porta è giusta?"],
+            [/ENOTFOUND|EAI_AGAIN/, "Il nome dell'host non esiste: controlla di averlo scritto bene."],
+            [/timeout|ETIMEDOUT/i, "Nessuna risposta: un firewall, o l'host non è raggiungibile da questo computer."],
+            [/Authentication failed|password authentication failed|InvalidAccessKeyId|SignatureDoesNotMatch|login fails|invalid_grant/i, "Utente, password o chiavi non sono giusti."],
+            [/does not exist|unknown database/i, "Il database indicato non esiste."],
+            [/realm/i, "Controlla l'indirizzo di Keycloak (con o senza /auth) e il nome del realm."],
+            [/the port answers/, "Il servizio risponde. L'accesso non è stato provato: fai npm install nel Source-Connector per provarlo davvero."]
+        ],
+        en: [
+            [/ECONNREFUSED/, "No service answers at that address and port: is it running? is the port right?"],
+            [/ENOTFOUND|EAI_AGAIN/, "The host name does not exist: check how you wrote it."],
+            [/timeout|ETIMEDOUT/i, "No answer: a firewall, or the host cannot be reached from this computer."],
+            [/Authentication failed|password authentication failed|InvalidAccessKeyId|SignatureDoesNotMatch|login fails|invalid_grant/i, "User, password or keys are not right."],
+            [/does not exist|unknown database/i, "That database does not exist."],
+            [/realm/i, "Check the Keycloak address (with or without /auth) and the realm name."],
+            [/the port answers/, "The service answers. The login was not tried: run npm install in the Source-Connector to really try it."]
+        ]
+    }
+    const hintOf = message => (HINTS[ui.lang].find(([pattern]) => pattern.test(message)) || [])[1]
+
+    function resultBox(result) {
+        if (!result) return null
+        if (result == "wait") return el("div", { class: "result wait" }, t("testing"))
+        const hint = hintOf(`${result.message} ${result.detail || ""}`)
+        return el("div", { class: "result " + (result.ok ? "ok" : "bad") }, (result.ok ? "✓ " : "✗ ") + result.message,
+            result.detail ? el("div", { class: "muted" }, result.detail) : null,
+            hint ? el("div", {}, hint) : null)
+    }
+
+    function welcome() {
+        const files = ui.server.files
+        const rows = Object.values(files).map(f => el("tr", {},
+            el("td", {}, f.name),
+            el("td", {}, el("code", {}, f.target)),
+            el("td", {}, !f.editable ? el("span", { class: "badge bad" }, `${t("notEditable")}: ${f.reason || ""}`)
+                : f.via ? el("span", { class: "badge" }, `${t("via")} ${f.target}`)
+                    : f.exists ? el("span", { class: "badge ok" }, t("exists")) : el("span", { class: "badge" }, t("created")))))
+        return [
+            ui.server.layout == "shared" ? el("div", { class: "note" }, t("shared")) : null,
+            el("section", { class: "card" }, el("div", { class: "card-head" }, el("h2", {}, t("files"))),
+                el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, ""), el("th", {}, t("file")), el("th", {}, t("status")))), el("tbody", {}, rows))),
+            el("section", { class: "card" }, el("div", { class: "card-head" }, el("h2", {}, t("tips"))), el("p", { class: "muted" }, t("tipsText")))
+        ]
+    }
+
+    const NAMES = { sc: "Source-Connector", qe: "Query-Engine", fe: "Frontend" }
+    function shown(path, value) {
+        if (value === null || typeof value != "object") {
+            if (SECRET_KEY.test(path[path.length - 1]) || path.some(p => /^(mongo)$/i.test(p)) && /@/.test(String(value)))
+                return value ? `${t("masked")} (${t("changed")})` : t("unset")
+            return value === "" ? t("unset") : JSON.stringify(value)
+        }
+        const masked = JSON.stringify(value, (key, v) => SECRET_KEY.test(key) && typeof v == "string" && v ? t("masked") : v, 2)
+        return el("pre", {}, masked)
+    }
+
+    function summaryStep() {
+        if (ui.saved) return savedView()
+        const all = changes()
+        const shared = ui.server.layout == "shared"
+        const groups = shared ? [["sc", [...all.sc, ...all.qe.filter(c => !all.sc.some(s => same(s.path, c.path)))]], ["fe", all.fe]] : Object.entries(all)
+        const blocks = groups.filter(([, list]) => list.length).map(([file, list]) => el("section", { class: "card changes" },
+            el("div", { class: "card-head" }, el("h2", {}, shared && file == "sc" ? "Source-Connector + Query-Engine" : NAMES[file]), el("code", { class: "muted" }, ui.server.files[file].target)),
+            el("table", {}, el("tbody", {}, list.map(c => el("tr", {}, el("td", {}, el("code", {}, c.path.join("."))), el("td", {}, shown(c.path, c.value))))))))
+        const issues = problems()
+        return [
+            issues.length ? el("div", { class: "note" }, issues.map(([, message]) => el("div", {}, "⚠ " + message))) : null,
+            blocks.length ? blocks : el("section", { class: "card" }, el("p", {}, t("noChanges"))),
+            ui.saveError ? el("div", { class: "result bad" }, `${t("saveError")}: ${ui.saveError}`) : null
+        ]
+    }
+
+    function savedView() {
+        const frontend = ui.values.dashboardBaseURL
+        return [
+            el("section", { class: "card" }, el("div", { class: "card-head" }, el("h2", {}, "✓ " + t("savedTitle"))),
+                el("table", {}, el("tbody", {}, ui.saved.written.map(w => el("tr", {}, el("td", {}, el("code", {}, w.file)),
+                    el("td", { class: "muted" }, w.created ? t("newFile") : `${t("backup")}: ${w.backup}`)))))),
+            el("section", { class: "card" }, el("div", { class: "card-head" }, el("h2", {}, t("nextSteps"))), el("p", {}, t("nextStepsText")),
+                el("div", { class: "inline" },
+                    frontend ? el("a", { class: "btn primary", href: frontend, target: "_blank", rel: "noopener" }, t("openFrontend")) : null,
+                    el("button", { type: "button", class: "btn", onclick: quit }, t("close"))))
+        ]
+    }
+
+    async function save() {
+        ui.saveError = null
+        const button = document.getElementById("save")
+        if (button) { button.disabled = true; button.textContent = t("saving") }
+        try {
+            const response = await fetch("/api/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ changes: changes() }) })
+            const answer = await response.json()
+            if (!response.ok) throw new Error(answer.error || response.statusText)
+            ui.saved = answer
+            const state = await (await fetch("/api/state")).json()
+            const values = ui.values
+            load(state)
+            ui.values = { ...ui.values, dashboardBaseURL: values.dashboardBaseURL }
+        }
+        catch (error) {
+            ui.saveError = error.message
+        }
+        render()
+    }
+
+    async function quit() {
+        await fetch("/api/quit", { method: "POST" }).catch(() => { })
+        document.getElementById("main").replaceChildren(el("section", { class: "card" }, el("p", {}, t("closed"))))
+        document.querySelector(".nav")?.remove()
+    }
+
+    function updateNav() {
+        const count = changeCount()
+        const status = document.getElementById("changes")
+        if (status) status.textContent = count ? `${t("unsaved")}: ${count}` : ""
+    }
+
+    function render() {
+        document.documentElement.lang = ui.lang
+        document.getElementById("subtitle").textContent = t("subtitle")
+        document.title = `Query Engine Suite — ${t("subtitle")}`
+        for (const button of document.querySelectorAll("[data-lang]")) button.setAttribute("aria-pressed", button.dataset.lang == ui.lang)
+        const step = STEPS[ui.step]
+        document.getElementById("steps").replaceChildren(...STEPS.map((s, i) => el("button", { type: "button", "aria-current": i == ui.step ? "step" : undefined, onclick: () => go(i) },
+            el("span", { class: "num" }, i + 1), el("span", { class: "label" }, tr(s.title)))))
+        const content = step.id == "welcome" ? welcome() : step.id == "summary" ? summaryStep() : stepCards(step)
+        const hasAdvanced = step.fields.some(f => f.advanced)
+        document.getElementById("main").replaceChildren(...[
+            el("h1", {}, tr(step.title)), step.id == "summary" && ui.saved ? null : el("p", { class: "intro" }, tr(step.intro)),
+            hasAdvanced ? el("label", { class: "check", style: "margin-bottom:16px" }, el("input", { type: "checkbox", checked: ui.advanced, onchange: e => { ui.advanced = e.target.checked; render() } }), el("span", {}, t("advanced"))) : null,
+            ...[content].flat(3)].filter(Boolean))
+        let nav = document.querySelector(".nav")
+        if (!nav) { nav = el("div", { class: "nav" }); document.body.append(nav) }
+        const last = ui.step == STEPS.length - 1
+        nav.replaceChildren(el("div", { class: "nav-inner" },
+            el("button", { type: "button", class: "btn", disabled: ui.step == 0, onclick: () => go(ui.step - 1) }, "← " + t("back")),
+            el("span", { id: "changes", class: "muted" }),
+            last ? (ui.saved ? el("span") : el("button", { type: "button", id: "save", class: "btn primary", disabled: !changeCount() || problems().length > 0, onclick: save }, t("save")))
+                : el("button", { type: "button", class: "btn primary", onclick: () => go(ui.step + 1) }, (ui.step == 0 ? t("welcomeStart") : t("next")) + " →")))
+        updateNav()
+    }
+
+    function go(index) {
+        ui.step = Math.max(0, Math.min(STEPS.length - 1, index))
+        if (STEPS[ui.step].id != "summary") ui.saved = null
+        render()
+        window.scrollTo(0, 0)
+        document.getElementById("main").focus()
+    }
+
+    for (const button of document.querySelectorAll("[data-lang]"))
+        button.addEventListener("click", () => {
+            ui.lang = button.dataset.lang
+            try { localStorage.setItem("qe-setup-lang", ui.lang) } catch { }
+            render()
+        })
+    window.addEventListener("beforeunload", event => {
+        if (ui.server && !ui.saved && changeCount()) { event.preventDefault(); event.returnValue = "" }
+    })
+
+    fetch("/api/state").then(r => r.json()).then(state => { load(state); render() })
+        .catch(error => { document.getElementById("main").replaceChildren(el("div", { class: "result bad" }, `${t("loadError")}: ${error.message}`)) })
+    fetch("/api/drivers").then(r => r.json()).then(status => { ui.drivers = status; if (ui.server) render() }).catch(() => { })
+})()
