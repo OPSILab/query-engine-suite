@@ -31,6 +31,11 @@ services:
     restart: unless-stopped
     depends_on:
       - query-engine
+    # The settings of a deployment behind a reverse proxy, from the .env next to this file (never in the repository:
+    # .env is in .gitignore; see .env.example). Empty: the demo as it is, on localhost.
+    environment:
+      CONFIG_OVERRIDES: ${DEMO_CONFIG_OVERRIDES:-}
+      BASE_HREF: ${DEMO_BASE_HREF:-}
     ports:
       - "127.0.0.1:4400:80"
 

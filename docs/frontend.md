@@ -214,6 +214,21 @@ ends, the next page that needs the login goes back to Keycloak. Logout ends the 
 | `presetSearches` | ready Advanced searches, above |
 | `statusLogSince` | `{ "errors": "YYYY-MM-DD", "successes": "YYYY-MM-DD" }`: since when each kind of request is collected, shown on the Status log page |
 
+### Settings of a deployment as environment variables (Docker)
+
+The image of the frontend applies two variables at every start of its container (`frontend/docker/40-runtime-config.sh`,
+run by the nginx image before nginx), so that the urls of a deployment stay out of the repository and out of the image:
+
+| Variable | |
+|---|---|
+| `CONFIG_OVERRIDES` | a JSON object merged into the `config.json` of the image, e.g. `{"dashboardBaseURL": "https://example.org/qe", "queryEngineBaseUrl": "https://example.org/qe-api"}`: the keys given replace those of the file (objects merged key by key), the others stay |
+| `BASE_HREF` | the path the frontend is served at, the `<base href>` of `index.html` (e.g. `/query-engine-frontend-demo/`): the same image under another path of the reverse proxy, without building it again |
+
+Without them nothing changes; removing one and restarting brings the value of the image back. They are applied to
+the files of the image: with `config.json` mounted read-only (`frontend/docker-compose.yml`) `CONFIG_OVERRIDES` is
+not applied (a warning in the log): there the mounted file is the configuration. In `docker compose` they come from
+the `.env` next to the compose file, never committed; an example in `demo/.env.example` (the demo from Docker Hub).
+
 ## Credentials typed in the pages
 
 | Field | Page | Kept |

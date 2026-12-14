@@ -5,13 +5,19 @@
 # is allowed (it may not create or change workflow files).
 # The three repos are reached with their deploy keys (QUERY_ENGINE_KEY, SOURCE_CONNECTOR_KEY, FRONTEND_KEY), the suite
 # with GITHUB_TOKEN.
-# Runs at every push on master and after every sync of a subtree; the branch is made only when the master of the three
-# repos is aligned with master of the suite (same tree as its folder), otherwise at the next sync.
+# Runs after every sync of a subtree, and at a push on master that changes something else too (a push that changes
+# only the three folders is followed by their syncs anyway: one run less to be cancelled); the branch is made only when
+# the master of the three repos is aligned with master of the suite (same tree as its folder), otherwise at the next
+# sync. Runs still waiting are cancelled by a newer one (concurrency): the last one does the work.
 name: Build withSubModules
 
 on:
   push:
     branches: [master]
+    paths-ignore:
+      - 'Query-Engine/**'
+      - 'Source-Connector/**'
+      - 'frontend/**'
   workflow_run:
     workflows: ["Sync Query Engine", "Sync Source Connector", "Sync Frontend"]
     types: [completed]

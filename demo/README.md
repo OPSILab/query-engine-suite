@@ -29,13 +29,30 @@ docker compose -f docker-compose.hub.yml down -v   # stops it and deletes the da
 
 Before pushing, the CI starts the demo from the new images and checks it (the 320 API documents, `GET
 /api/collections`, the page and its `config.json`). The two compose files use the same ports: one at a time. With
-`docker-compose.hub.yml` the configuration is the one of the images: to change it, use `docker-compose.yml`.
+`docker-compose.hub.yml` the configuration is the one of the images: to change it, use `docker-compose.yml`, or the
+variables below.
+
+**Behind a reverse proxy (a demo on a server).** The urls of a deployment stay out of the repository: in a `.env` next
+to `docker-compose.hub.yml` (`.env` is in `.gitignore`; copy `.env.example`):
+
+```bash
+DEMO_CONFIG_OVERRIDES='{"dashboardBaseURL": "https://example.org/query-engine-frontend-demo", "queryEngineBaseUrl": "https://example.org/query-engine-demo", "beopenApiBaseUrl": "https://example.org/query-engine-demo"}'
+DEMO_BASE_HREF=/query-engine-frontend-demo/
+```
+
+`DEMO_CONFIG_OVERRIDES`, a JSON object between single quotes, is merged into the `config.json` of the image at every
+start of the frontend container (only the keys given; the rest, e.g. the ready searches, stays the one of the image).
+`DEMO_BASE_HREF` is the path the reverse proxy publishes the frontend at (it strips it before forwarding to 4400): the
+image, built for `/`, serves it without being built again. `docker compose -f docker-compose.hub.yml up -d` after a
+change of the `.env` applies it; its log says what was changed (`40-runtime-config: …`). Both come from
+`frontend/docker/40-runtime-config.sh`, in every image of the frontend (variables `CONFIG_OVERRIDES` and `BASE_HREF`).
 
 | Folder / file | |
 |---|---|
 | `docker-compose.yml` | `mongo` (mongo:4.4, volume `mongo-data`), `query-engine` and `frontend`, both built from this repo (`../Query-Engine`, `../frontend`) |
 | `docker-compose.hub.yml` | the same three services from the images on Docker Hub (above), nothing mounted |
 | `images/` | the Dockerfiles of those images |
+| `.env.example` | the settings of a deployment behind a reverse proxy, for `docker-compose.hub.yml` (copied as `.env`, never committed) |
 | `mongo-init/01-mock-data.js` | the mock data, loaded by the MongoDB image the first time (empty volume) into the `QueryEngineDemo` database |
 | `query-engine/config.js` | the Query-Engine configuration, mounted on `/app/config.js`: no login, aggregation pipelines allowed, the three collections searched by default |
 | `frontend/config.json` | the frontend configuration, mounted: the ready searches (`presetSearches`), no login, notices |

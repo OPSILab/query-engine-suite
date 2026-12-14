@@ -53,6 +53,15 @@ FROM nginx:stable-alpine
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
+# The settings of a deployment as environment variables, applied at every start of the container by
+# docker/40-runtime-config.sh (the nginx image runs /docker-entrypoint.d/*.sh before nginx): CONFIG_OVERRIDES (a JSON
+# object merged into assets/config.json: the urls of a deployment stay out of the repository) and BASE_HREF (the
+# <base href> of index.html: the same image under another path). jq merges the JSON. The script without CR (a Windows
+# checkout) and executable, or the entrypoint would skip it.
+RUN apk add --no-cache jq
+COPY docker/40-runtime-config.sh /docker-entrypoint.d/40-runtime-config.sh
+RUN sed -i 's/\r$//' /docker-entrypoint.d/40-runtime-config.sh && chmod 755 /docker-entrypoint.d/40-runtime-config.sh
+
 # The `browser` builder writes a flat output directory (angular.json's
 # outputPath is "dist", index.html sits directly inside it). The newer
 # `@angular/build:application` builder would write dist/<project>/browser
