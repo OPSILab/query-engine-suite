@@ -162,7 +162,8 @@ async function simpleSearch(value, collections = "sql,redis,cassandra,mongodb,el
     return { status: res.status, body: res.status == 200 ? await res.json() : undefined, warnings: header ? JSON.parse(decodeURIComponent(header)) : [] }
 }
 const codes = warnings => warnings.map(w => w.code).sort()
-const skipWithout = (t, what) => !available[what] && t.skip(`no ${what} for the tests (npm run test:db, or its *_TEST_URL)`)
+// true when skipped (t.skip only marks the test: the caller returns)
+const skipWithout = (t, what) => !available[what] && (t.skip(`no ${what} for the tests (npm run test:db, or its *_TEST_URL)`), true)
 
 describe("SQL tables", () => {
     test("the database searches every column (dates and JSON too, % as a character); each result with its source", async t => {
