@@ -16,8 +16,7 @@ every change of the demo, the Query-Engine or the frontend on `master`: only `do
 can be downloaded alone), the mock data and the configuration are inside the images.
 
 ```bash
-docker compose -f docker-compose.hub.yml up -d     # open http://localhost:4400
-docker compose -f docker-compose.hub.yml pull      # the latest images (then up -d again)
+docker compose -f docker-compose.hub.yml up -d     # the latest images (pull_policy: always), then http://localhost:4400
 docker compose -f docker-compose.hub.yml down -v   # stops it and deletes the data
 ```
 

@@ -1,8 +1,8 @@
 # The demo from the images on Docker Hub (built by .github/workflows/build-demo.yml at every change on master):
 # nothing to build and no repo needed, this file is enough (it can be downloaded alone). The mock data and the
 # configuration of the demo are inside the images.
-#   docker compose -f docker-compose.hub.yml up -d      then open http://localhost:4400
-#   docker compose -f docker-compose.hub.yml pull       the latest images (then up -d again)
+#   docker compose -f docker-compose.hub.yml up -d      then open http://localhost:4400 (pull_policy always: every up
+#                                                       downloads the latest images first)
 #   docker compose -f docker-compose.hub.yml down -v    stops it and deletes the data (the next "up" loads them again)
 # Same ports as docker-compose.yml (4400 frontend, 3401 Query-Engine, 27417 MongoDB): run one of the two at a time.
 name: qe-demo-hub
@@ -11,6 +11,7 @@ services:
 
   mongo:
     image: engineeringopsilab/query-engine-suite-demo-mongo:latest
+    pull_policy: always
     restart: unless-stopped
     ports:
       - "127.0.0.1:27417:27017"
@@ -19,6 +20,7 @@ services:
 
   query-engine:
     image: engineeringopsilab/query-engine-suite-demo-query-engine:latest
+    pull_policy: always
     restart: unless-stopped
     depends_on:
       mongo:
@@ -28,6 +30,7 @@ services:
 
   frontend:
     image: engineeringopsilab/query-engine-suite-demo-frontend:latest
+    pull_policy: always
     restart: unless-stopped
     depends_on:
       - query-engine
