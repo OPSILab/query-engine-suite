@@ -551,10 +551,15 @@ module.exports = {
             bucket = "status_table"
         else if (bucket == "sources")
             bucket = "sources_table"*/
+        if (config.queryOptions?.SQLQuery === false)
+            return response.status(400).send("SQL queries are disabled (queryOptions.SQLQuery = false)")
         while (process.postgreInit == "busy")
             await new Promise(resolve => setTimeout(resolve, 1000));
         if (!client)
             setClient()
+        // PostgreSQL not reachable at the start (its error is in the log): an answer, not a crash
+        if (!client)
+            return response.status(503).send("PostgreSQL is not reachable")
         /*client.query(
             `SELECT 1
              FROM information_schema.tables

@@ -3,7 +3,9 @@ const logger = require('percocologger')
 const { Client } = require('pg');
 const config = require('../config')
 const { postgreConfig, postgreReaderConfig } = config
-const client = new Client(postgreConfig);
+// queryOptions.SQLQuery false: no SQL at all (e.g. the demo, without PostgreSQL): no connection is opened
+const disabled = config.queryOptions?.SQLQuery === false
+const client = disabled ? undefined : new Client(postgreConfig);
 let readerClient;
 
 function connectReader() {
@@ -100,15 +102,20 @@ function setUserPrivileges() {
     next()
 }
 
-client.connect((err) => {
-    if (err) {
-        logger.error('PostgreSQL connection error:', err)
-        process.postgreInit = "done"
-        return
-    }
+if (disabled) {
+    logger.info('PostgreSQL not used (queryOptions.SQLQuery = false): no connection')
+    process.postgreInit = "done"
+}
+else
+    client.connect((err) => {
+        if (err) {
+            logger.error('PostgreSQL connection error:', err)
+            process.postgreInit = "done"
+            return
+        }
 
-    checkUserExists()
-})
+        checkUserExists()
+    })
 const getReaderClient = () => readerClient
 module.exports = getReaderClient/*{
     client, 
