@@ -11,9 +11,31 @@ docker compose down               # stops it, keeps the data
 docker compose down -v            # stops it and deletes the data: the next "up" loads the mock data again
 ```
 
+**Ready images, without the repo.** The CI (`.github/workflows/build-demo.yml`) publishes the demo on Docker Hub at
+every change of the demo, the Query-Engine or the frontend on `master`: only `docker-compose.hub.yml` is needed (it
+can be downloaded alone), the mock data and the configuration are inside the images.
+
+```bash
+docker compose -f docker-compose.hub.yml up -d     # open http://localhost:4400
+docker compose -f docker-compose.hub.yml pull      # the latest images (then up -d again)
+docker compose -f docker-compose.hub.yml down -v   # stops it and deletes the data
+```
+
+| Image (tags `latest`, `sha-<commit>`) | Built from |
+|---|---|
+| `engineeringopsilab/query-engine-suite-demo-mongo` | `mongo:4.4` + `mongo-init/` (`images/mongo.Dockerfile`) |
+| `engineeringopsilab/query-engine-suite-demo-query-engine` | `../Query-Engine` + `query-engine/config.js` (`images/query-engine.Dockerfile`) |
+| `engineeringopsilab/query-engine-suite-demo-frontend` | `../frontend` (`BASE_HREF=/`) + `frontend/config.json`, `frontend/query-examples.json` (`images/frontend.Dockerfile`) |
+
+Before pushing, the CI starts the demo from the new images and checks it (the 320 API documents, `GET
+/api/collections`, the page and its `config.json`). The two compose files use the same ports: one at a time. With
+`docker-compose.hub.yml` the configuration is the one of the images: to change it, use `docker-compose.yml`.
+
 | Folder / file | |
 |---|---|
 | `docker-compose.yml` | `mongo` (mongo:4.4, volume `mongo-data`), `query-engine` and `frontend`, both built from this repo (`../Query-Engine`, `../frontend`) |
+| `docker-compose.hub.yml` | the same three services from the images on Docker Hub (above), nothing mounted |
+| `images/` | the Dockerfiles of those images |
 | `mongo-init/01-mock-data.js` | the mock data, loaded by the MongoDB image the first time (empty volume) into the `QueryEngineDemo` database |
 | `query-engine/config.js` | the Query-Engine configuration, mounted on `/app/config.js`: no login, aggregation pipelines allowed, the three collections searched by default |
 | `frontend/config.json` | the frontend configuration, mounted: the ready searches (`presetSearches`), no login, notices |

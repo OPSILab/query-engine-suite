@@ -1,15 +1,28 @@
 // Simple search on the original sources besides MinIO: the APIs polled by the Source-Connector
-// (apiConnectorConfig.apiUrls, same format as in the Source-Connector config) and Orion, called live.
-// Nothing here reads or writes the databases.
+// (apiConnectorConfig.apiUrls, same format as in the Source-Connector config) and Orion, called live; and the
+// databases and topics of its sqlConnector / redisConnector / cassandraConnector / mongodbConnector /
+// elasticsearchConnector / kafkaConnector, read live (simpleSearchDatabases.js).
+// Nothing here reads or writes the MongoDB / PostgreSQL of the suite.
 //
 // config.simpleSearchOptions (see config.template.js):
 //   minio / api / orion      which sources are searched (orion is off by default: every entity points to a whole
 //                            dataset, downloaded - and mapped, with a mapID - at every search)
+//   sql / redis / cassandra / mongodb / elasticsearch / kafka   the tables, sources, indices and topics of
+//                            sqlConnectorConfig / redisConnectorConfig / cassandraConnectorConfig / mongodbConnectorConfig /
+//                            elasticsearchConnectorConfig / kafkaConnectorConfig (cassandra, mongodb and kafka off by
+//                            default: their rows / documents / messages are read one by one)
+//   maxRedisKeys, maxStreamEntries, maxCassandraRows, maxMongoDocs, maxKafkaMessages   keys, latest stream entries,
+//                            rows, documents, latest messages per partition read per source
 //   maxPages                 pages read from a paginated API
 //   maxOrionEntities         Orion entities downloaded per search
 //   maxResults               matching records returned by the live sources
 //   timeout                  ms, per request
 // An API with `simpleSearch: false` in apiUrls is never searched.
+// api can also be an object: { enabled: true, mappedApis: "live" | "mapped" }. mappedApis: the APIs with a mapID (the
+// Source-Connector stores their answer mapped by the Data Model Mapper) searched in their answer as it is ("live", the
+// default: as before) or in the objects the mapper makes of it ("mapped": the same mapper call as the Source-Connector,
+// utils/dataMapper.js, at every search: slower, the same records as those stored). An API can choose for itself with
+// simpleSearch: "live" | "mapped" in apiUrls.
 //
 // Warnings ({ kind: "config" | "runtime", code, source?, message }) tell the caller what was not searched or is
 // incomplete: limits() for the configuration, searchLive() also for the failures and truncations of this search.
@@ -19,11 +32,49 @@ const { hideFields, hiddenPaths } = require('./hideFields')
 const logger = require('percocologger')
 const config = require('../../config')
 
-const DEFAULTS = { minio: true, api: true, orion: false, maxPages: 20, maxOrionEntities: 20, maxResults: 1000, timeout: 30000, minioConcurrency: 1 }
+const databases = require('./simpleSearchDatabases')
+const { mappingOf, mapItems } = require('../../utils/dataMapper')
+// the live requests aborted when the client cancels the search (signal() is undefined outside a request)
+const requestCancel = require('./requestCancel')
+
+const DEFAULTS = {
+    minio: true, api: true, orion: false, sql: true, redis: true, cassandra: false, mongodb: false, elasticsearch: true, kafka: false,
+    maxPages: 20, maxOrionEntities: 20, maxResults: 1000, timeout: 30000, minioConcurrency: 1,
+    maxRedisKeys: 10000, maxStreamEntries: 1000, maxCassandraRows: 10000, maxMongoDocs: 10000, maxKafkaMessages: 1000,
+    mappedApis: "live"
+}
 const ORION_PAGE = 1000
 
+const MAPPED_MODES = ["live", "mapped"]
+
 function options() {
-    return { ...DEFAULTS, ...(config.simpleSearchOptions || {}) }
+    const o = { ...DEFAULTS, ...(config.simpleSearchOptions || {}) }
+    // api as an object: { enabled, mappedApis }
+    if (o.api && typeof o.api == "object") {
+        if (o.api.mappedApis !== undefined)
+            o.mappedApis = o.api.mappedApis
+        o.api = o.api.enabled !== false
+    }
+    return o
+}
+
+// How an API is searched: "live" (its answer as it is) or "mapped" (by the Data Model Mapper, an API with a mapID)
+function apiSearchMode(api, o = options()) {
+    if (!mappingOf(api))
+        return "live"
+    const mode = MAPPED_MODES.includes(api.simpleSearch) ? api.simpleSearch : o.mappedApis
+    return mode == "mapped" ? "mapped" : "live"
+}
+
+// The collections the Simple search reads (GET /api/collections, simpleSearch): minio and api unless turned off,
+// orion, cassandra, mongodb and kafka only when turned on, sql, redis and elasticsearch unless turned off; the others never
+function searchable(collection) {
+    const o = options()
+    if (["orion", "cassandra", "mongodb", "kafka"].includes(collection))
+        return o[collection] === true
+    if (["minio", "api", "sql", "redis", "elasticsearch"].includes(collection))
+        return o[collection] !== false
+    return false
 }
 
 function apis() {
@@ -50,6 +101,9 @@ function limits() {
                 add("api", warning("config", "API_EXCLUDED", `API "${api.name}" is not searched (simpleSearch: false)`, api.name))
     if (o.orion !== true)
         add("orion", warning("config", "ORION_DISABLED", "Orion sources are not searched (simpleSearchOptions.orion = false)"))
+    for (const connector of databases.CONNECTORS)
+        for (const w of databases.configWarnings(connector, searchable(connector)))
+            add(connector, w)
     return warnings
 }
 
@@ -79,12 +133,12 @@ async function fetchToken(header) {
 }
 
 // Same headers the Source-Connector's apiConnector sends: bearer tokens (fixed or obtained from authUrl, cached
-// until they expire) and basic auth with alwaysSend; plain string values are sent as they are.
+// until they expire) and basic auth with alwaysSend; plain text values are sent as they are (e.g. "X-Scope-OrgID").
 async function apiHeaders(api) {
     const headers = {}
     for (const [name, header] of Object.entries(api.headers || {})) {
-        if (typeof header === "string")
-            headers[name] = header
+        if (typeof header === "string" || typeof header === "number")
+            headers[name] = String(header)
         else if (header?.type === "bearerToken") {
             const fixedValid = header.value && (!header.expiry || Date.now() < new Date(header.expiry).getTime())
             if (fixedValid)
@@ -123,7 +177,7 @@ const asItems = data => Array.isArray(data) ? data : [data]
 async function* apiPages(api, warnings) {
     const o = options()
     const headers = await apiHeaders(api)
-    const get = (url, params) => httpClient.get(url, { headers, params, timeout: o.timeout })
+    const get = (url, params) => httpClient.get(url, { headers, params, timeout: o.timeout, signal: requestCancel.signal() })
 
     if (api.batch) {
         const batch = (await get(api.batch.from)).data
@@ -160,7 +214,7 @@ async function* apiPages(api, warnings) {
     }
     else {
         const response = api.method?.toLowerCase() === "post"
-            ? await httpClient.post(api.url, api.body, { headers, timeout: o.timeout })
+            ? await httpClient.post(api.url, api.body, { headers, timeout: o.timeout, signal: requestCancel.signal() })
             : await get(api.url)
         yield { origin: api.url, items: asItems(response.data) }
     }
@@ -204,14 +258,14 @@ function downloadURLOf(ent) {
 async function orionEntities(max) {
     const o = options()
     if (config.orion?.useNgsiBroker) {
-        const entities = asItems((await httpClient.get(config.orion.ngsiBrokerUrl, { timeout: o.timeout })).data)
+        const entities = asItems((await httpClient.get(config.orion.ngsiBrokerUrl, { timeout: o.timeout, signal: requestCancel.signal() })).data)
         return { entities: entities.slice(0, max), more: entities.length > max }
     }
     const type = config.orion?.subscribeType || "DistributionDCAT-AP"
     const base = `${config.orion?.orionBaseUrl}/ngsi-ld/v1/entities?type=${encodeURIComponent(type)}`
     const entities = []
     for (let offset = 0; entities.length <= max; offset += ORION_PAGE) {
-        const page = asItems((await httpClient.get(`${base}&limit=${ORION_PAGE}&offset=${offset}`, { timeout: o.timeout })).data)
+        const page = asItems((await httpClient.get(`${base}&limit=${ORION_PAGE}&offset=${offset}`, { timeout: o.timeout, signal: requestCancel.signal() })).data)
         entities.push(...page)
         if (page.length < ORION_PAGE)
             break
@@ -225,7 +279,7 @@ async function* orionDatasetPages(ent, downloadURL) {
     const o = options()
     const mapID = ent.mapID || config.mapID
     if (!mapID) {
-        const data = (await httpClient.get(downloadURL, { timeout: o.timeout })).data
+        const data = (await httpClient.get(downloadURL, { timeout: o.timeout, signal: requestCancel.signal() })).data
         yield asItems(data?.data?.datapoints || data)
         return
     }
@@ -237,7 +291,7 @@ async function* orionDatasetPages(ent, downloadURL) {
             const auth = { Authorization: `Bearer ${await getMapperToken(attempt > 0)}` }
             let map
             try {
-                map = await httpClient.get(config.getMapEndpoint || "http://localhost:5500/api/map", { params: { description: downloadURL }, headers: auth, timeout: o.timeout })
+                map = await httpClient.get(config.getMapEndpoint || "http://localhost:5500/api/map", { params: { description: downloadURL }, headers: auth, timeout: o.timeout, signal: requestCancel.signal() })
             }
             catch (error) {
                 if (error.response?.status != 404)
@@ -250,12 +304,12 @@ async function* orionDatasetPages(ent, downloadURL) {
                 config: { NGSI_entity: false, ignoreValidation: true, writers: [], disableAjv: true, mappingReport: true, newSdmxDecode: !!map?.data }
             }
             const mapped = map?.data
-                ? await httpClient.post(config.mapEndpoint, { ...body, mapDescription: downloadURL }, { headers: auth, timeout: o.timeout })
-                : await httpClient.post(config.parseEndpoint, body, { headers: auth, timeout: o.timeout })
+                ? await httpClient.post(config.mapEndpoint, { ...body, mapDescription: downloadURL }, { headers: auth, timeout: o.timeout, signal: requestCancel.signal() })
+                : await httpClient.post(config.parseEndpoint, body, { headers: auth, timeout: o.timeout, signal: requestCancel.signal() })
             const outputId = mapped.data[mapped.data.length - 1].MAPPING_REPORT.outputId
             let lastId
             for (let index = 0; ; index++) {
-                const chunk = (await httpClient.get((config.sessionEndpoint || "http://localhost:5500/api/output?") + "id=" + outputId + "&lastId=" + lastId + "&index=" + index, { headers: auth, timeout: o.timeout })).data
+                const chunk = (await httpClient.get((config.sessionEndpoint || "http://localhost:5500/api/output?") + "id=" + outputId + "&lastId=" + lastId + "&index=" + index, { headers: auth, timeout: o.timeout, signal: requestCancel.signal() })).data
                 if (!Array.isArray(chunk) || !chunk.length)
                     return
                 yielded = true
@@ -278,6 +332,7 @@ const matches = (item, value) => !value || (typeof item === "string" ? item : JS
 // Records of the APIs (and of Orion, if enabled) containing `value`, shaped like the MinIO simple search results
 // ({ raw, name, record }) with record.from = origin: they are public data (visibility.isApiRecord).
 // which: { api, orion } - the live sources to search (the collections selected by the user), both by default
+// which: the live sources to search ({ api, orion, sql, redis, cassandra }: those not false)
 async function searchLive(value, warnings = [], which = { api: true, orion: true }) {
     const o = options()
     const results = []
@@ -287,7 +342,7 @@ async function searchLive(value, warnings = [], which = { api: true, orion: true
             return
         if (results.length >= o.maxResults) {
             full = true
-            warnings.push(warning("runtime", "MAX_RESULTS", `Only the first ${o.maxResults} results of the API / Orion sources are returned (simpleSearchOptions.maxResults)`))
+            warnings.push(warning("runtime", "MAX_RESULTS", `Only the first ${o.maxResults} results of the live sources (APIs, Orion, databases) are returned (simpleSearchOptions.maxResults)`))
             return
         }
         results.push({ raw, name, source: origin, record: { from: origin, ...extra } })
@@ -311,12 +366,23 @@ async function searchLive(value, warnings = [], which = { api: true, orion: true
                     warnings.push(warning("config", "API_HIDDEN_FIELDS", `API "${api.name}" is not searched: it has hideFields and hideFieldsSecret is not set`, api.name))
                     return
                 }
+                const mapping = apiSearchMode(api, o) == "mapped" ? mappingOf(api) : undefined
                 try {
                     for await (const { origin, items } of apiPages(api, warnings)) {
-                        for (const item of items) {
+                        const plain = items.map(item => {
                             if (hidden && (typeof item != "object" || item === null))
                                 throw new Error("the answer is not JSON, hideFields cannot be applied")
-                            add(hidden ? hideFields(item, api, config.hideFieldsSecret) : item, api.name, origin, { api: api.name })
+                            return hidden ? hideFields(item, api, config.hideFieldsSecret) : item
+                        })
+                        if (!mapping)
+                            for (const item of plain)
+                                add(item, api.name, origin, { api: api.name })
+                        else {
+                            // as the Source-Connector stores them: mapped (after the hideFields), a text answer sent as it is
+                            const data = mapping.sourceDataType != "json" && plain.length == 1 && typeof plain[0] == "string" ? plain[0] : plain
+                            const mapped = await mapItems(data, { ...mapping, endpoint: config.mapEndpoint, getToken: force => getMapperToken(force), timeout: o.timeout, signal: requestCancel.signal() })
+                            for (const item of mapped)
+                                add(item, api.name, origin, { api: api.name, mapID: mapping.mapID })
                         }
                         if (full)
                             break
@@ -362,8 +428,14 @@ async function searchLive(value, warnings = [], which = { api: true, orion: true
             }
         })())
 
+    // the databases: each table / source of the connectors turned on
+    const context = { add, full: () => full, warnings, options: o }
+    for (const connector of databases.CONNECTORS)
+        if (searchable(connector) && which[connector] !== false)
+            searches.push(...databases.searches(connector, value, context))
+
     await Promise.all(searches)
     return results
 }
 
-module.exports = { limits, searchLive, apiHeaders, apiPages, options, _reset: () => { for (const k in tokens) delete tokens[k]; mapperToken = undefined } }
+module.exports = { limits, searchLive, searchable, apiHeaders, apiPages, options, apiSearchMode, _reset: () => { for (const k in tokens) delete tokens[k]; mapperToken = undefined } }

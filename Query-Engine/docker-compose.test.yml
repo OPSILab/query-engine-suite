@@ -1,9 +1,12 @@
-# Throwaway MongoDB for the tests (test/helpers/db.js), same image as production.
+# Throwaway databases for the tests: MongoDB (test/helpers/db.js), same image as production; PostgreSQL, MariaDB and
+# Redis and ClickHouse read live by the Simple search tests (test/simpleSearchDatabases.test.js: PG_TEST_URL,
+# MYSQL_TEST_URL, REDIS_TEST_URL, CLICKHOUSE_TEST_URL; without them those tests are skipped).
 #   npm run test:db        start it and wait until it is healthy
 #   npm test
 #   npm run test:db:down   stop and remove it (data lives in tmpfs, nothing is kept)
 # Also used by .github/workflows/tests-query-engine.yml.
-# Port 27019: no clash with a local MongoDB nor with the Source-Connector test databases (27018 / 5433).
+# Ports 27019 / 5435 / 3308 / 6381 / 8125: no clash with local databases nor with the Source-Connector test databases
+# (27018 / 5434 / 3307 / 6380 / 8124).
 name: query-engine-test
 
 services:
@@ -15,6 +18,59 @@ services:
       - /data/db
     healthcheck:
       test: ["CMD", "mongo", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5435:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  mariadb:
+    image: mariadb:11
+    environment:
+      MARIADB_ROOT_PASSWORD: test
+    ports:
+      - "3308:3306"
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    environment:
+      CLICKHOUSE_SKIP_USER_SETUP: "1" # the default user, no password, reachable from the host
+    ports:
+      - "8125:8123"
+    tmpfs:
+      - /var/lib/clickhouse
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8123/ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6381:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 2s
       timeout: 5s
       retries: 30

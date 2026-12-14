@@ -1,4 +1,20 @@
-# minio-sql-connector
+# Query Engine Suite
+
+## Prima installazione / First installation
+
+Nella cartella della suite / in the folder of the suite:
+
+- **Windows**: doppio clic su / double click **`setup.cmd`**
+- **Linux, macOS**: `./setup.sh`
+
+Si apre nel browser la **configurazione guidata**: ti chiede passo passo database, indirizzi, login e sorgenti dei
+dati, prova le connessioni e scrive i file di configurazione (Source-Connector, Query-Engine, frontend). Serve solo
+[Node.js](https://nodejs.org) 18 o successivo.
+The **guided setup** opens in the browser: it asks step by step databases, addresses, login and data sources, tests
+the connections and writes the configuration files. Only [Node.js](https://nodejs.org) 18 or later is needed.
+Details: [docs/setup.md](docs/setup.md).
+
+## minio-sql-connector
 
 Rename docker.compose.prod.yml in docker.compose.yml and config.template.js in config.js, so you can set minio and postgre credentials without pushing it because they are in gitignore.
 

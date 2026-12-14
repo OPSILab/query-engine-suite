@@ -6,8 +6,11 @@
 // - maxTimeMS: queryOptions.mongoMaxTimeMS, the longest a query may run on MongoDB before it is stopped (default 15
 //   minutes: some legitimate queries on tens of millions of datapoints take minutes; 0 = no limit). Against queries
 //   that would keep MongoDB busy for good (huge scans, catastrophic regular expressions).
+// - the cancel: in a request, the queries carry its comment and none starts after the client went away (see
+//   requestCancel.js: the queries of a cancelled request are killed).
 
 const config = require("../../config")
+const requestCancel = require("./requestCancel")
 
 const ALLOWED_OPERATORS = new Set([
     "$eq", "$ne", "$gt", "$gte", "$lt", "$lte", "$in", "$nin",
@@ -45,14 +48,19 @@ function maxTimeMS() {
     return Number.isFinite(ms) && ms > 0 ? ms : undefined
 }
 
-// the options of a find / count / aggregate: { maxTimeMS } when there is a limit
+// the options of a find / count / aggregate: { maxTimeMS } when there is a limit, { comment } in a request (its
+// queries are killed if the client goes away, see requestCancel.js). Throws if the request was cancelled already.
 const timeLimit = () => {
+    requestCancel.throwIfCancelled()
     const ms = maxTimeMS()
-    return ms ? { maxTimeMS: ms } : {}
+    const comment = requestCancel.comment()
+    return { ...(ms ? { maxTimeMS: ms } : {}), ...(comment ? { comment } : {}) }
 }
 
-// HTTP status of a query error: 504 when MongoDB stopped it (maxTimeMS)
+// HTTP status of a query error: 504 when MongoDB stopped it (maxTimeMS), 499 when the client cancelled the request
 function httpStatus(error) {
+    if (requestCancel.isCancelError(error))
+        return 499
     if (error?.status)
         return error.status
     return error?.code === 50 || error?.codeName === "MaxTimeMSExpired" ? 504 : 500

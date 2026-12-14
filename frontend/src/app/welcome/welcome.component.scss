@@ -1,0 +1,35 @@
+.wl-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 20px;
+}
+
+.wl-card {
+  display: flex;
+  flex-direction: column;
+
+  p {
+    margin: 8px 0 12px;
+  }
+}
+
+.wl-steps {
+  margin: 0 0 16px;
+  padding-left: 20px;
+
+  li {
+    margin-bottom: 6px;
+  }
+}
+
+.wl-button {
+  margin-top: auto;
+  align-self: flex-start;
+  text-decoration: none;
+}
+
+.wl-note {
+  color: var(--ds-text-muted);
+  font-size: calc(13px * var(--ds-font-scale));
+  margin: 12px 0 0;
+}

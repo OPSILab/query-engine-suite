@@ -40,6 +40,7 @@ import { AuthLinkComponent } from './shared/auth-link/auth-link.component';
 import { SourceConnectorComponent } from './source-connector/source-connector.component';
 import { CacheComponent } from './cache/cache.component';
 import { ConfigurationComponent } from './configuration/configuration.component';
+import { WelcomeComponent } from './welcome/welcome.component';
 import { ApiBackupsComponent } from './source-connector/api-backups/api-backups.component';
 
 export function translateLoaderFactory(http: HttpClient) {
@@ -71,6 +72,7 @@ export function translateLoaderFactory(http: HttpClient) {
     CacheComponent,
     ConfigurationComponent,
     ApiBackupsComponent,
+    WelcomeComponent,
   ],
   imports: [
     BrowserModule,

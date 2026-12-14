@@ -11,11 +11,16 @@ import { LoggedInGuard } from './auth/services/logged-in.guard';
 import { SourceConnectorComponent } from './source-connector/source-connector.component';
 import { CacheComponent } from './cache/cache.component';
 import { ConfigurationComponent } from './configuration/configuration.component';
+import { WelcomeComponent, WelcomeGuard } from './welcome/welcome.component';
 
 export const routes: Routes = [
+  // before '' (an empty path is tried for every url: its WelcomeGuard would send /welcome to itself)
+  { path: 'welcome', component: WelcomeComponent },
+  // a new installation (config.json "setup.enabled"): the welcome page first, once per browser (WelcomeGuard)
   {
     path: '',
     component: HomeComponent,
+    canMatch: [WelcomeGuard],
     canActivate: [AuthGuard],
   },
   // The failed requests of the Source-Connector: no AuthGuard, readable without logging in (the Query-Engine hides

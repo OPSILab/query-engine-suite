@@ -24,6 +24,8 @@ mongoose.connect(config.mongo, { useNewUrlParser: true }).then(() => {
     server.start().then(() => {
         // X-Query-Warnings: what the simple search did not search / returned incomplete (read by the frontend)
         const corsOptions = { exposedHeaders: ["X-Query-Warnings"] }
+        // a request whose client goes away (the Cancel of the frontend) stops its queries (api/services/requestCancel.js)
+        app.use(require("./api/services/requestCancel").middleware);
         mountGraphql(app, server, { auth: require("./api/middlewares/auth").auth, corsOptions });
         app.use(cors(corsOptions));
         app.use(express.urlencoded({ extended: false }));

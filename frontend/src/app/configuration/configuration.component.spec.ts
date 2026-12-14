@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { of } from 'rxjs';
 import { ConfigurationComponent } from './configuration.component';
+import { SourceConnectorService } from '../services/source-connector.service';
 
 const DAY = 24 * 3600 * 1000;
 
@@ -25,6 +27,50 @@ describe('ConfigurationComponent', () => {
     api.getConfiguration = async () => { throw { status: 0 }; };
     await component.load();
     expect(component.error).toBe('Source-Connector not reachable');
+  });
+
+  it('the connectors reported and their tables, sources, indices and topics', async () => {
+    const configuration: any = {
+      sources: { minio: false, orion: false, api: true, sql: true, cassandra: false, redis: true, mongodb: true, elasticsearch: true, kafka: true },
+      pollInterval: null, apis: [],
+      sqlTables: [{ name: 'orders', client: 'postgres', source: 'postgres://db:5432/shop/public.orders', incremental: true }],
+      cassandraTables: [{ name: 'events', source: 'cassandra://c1:9042/ks.events' }],
+      redisSources: [{ name: 'readings', source: 'redis://r:6379/0/readings', stream: true }],
+      mongodbSources: [{ name: 'legacy', source: 'mongodb://m:27017/app/items', incremental: false }],
+      elasticsearchIndices: [],
+      kafkaTopics: [{ name: 'cdc', source: 'kafka://k:9092/db.orders', format: 'debezium' }],
+    };
+    const api: any = { baseUrl: 'http://sc', getConfiguration: async () => configuration };
+    const component = new ConfigurationComponent(api);
+    await component.load();
+    expect(component.sources.map(s => s.key)).toEqual(['minio', 'orion', 'api', 'sql', 'cassandra', 'redis', 'mongodb', 'elasticsearch', 'kafka']);
+    expect(component.showConnectors).toBe(true);
+    expect(component.connectorRows.map(r => [r.connector, r.name, r.disabled, r.mode])).toEqual([
+      ['sql', 'orders', false, { key: 'Read incremental' }],
+      ['cassandra', 'events', true, { key: 'Read whole' }],
+      ['redis', 'readings', false, { key: 'Redis stream' }],
+      ['mongodb', 'legacy', false, { key: 'Read whole' }],
+      ['kafka', 'cdc', false, { key: 'Kafka format', params: { format: 'debezium' } }],
+    ]);
+    // an older Source-Connector: only MinIO, Orion, APIs, no card of the databases
+    api.getConfiguration = async () => ({ sources: { minio: true, orion: false, api: true }, pollInterval: null, apis: [] });
+    await component.load();
+    expect(component.sources.map(s => s.key)).toEqual(['minio', 'orion', 'api']);
+    expect(component.connectorRows).toEqual([]);
+    expect(component.showConnectors).toBe(false);
+  });
+
+  it('GET /api/config read by the service: unknown keys dropped, the lists of the connectors kept', async () => {
+    const http: any = { get: () => of({
+      sources: { minio: 1, orion: false, api: true, kafka: true, other: true }, pollInterval: 'x',
+      apis: [{ name: 'a' }], kafkaTopics: [{ name: 't', source: 'kafka://k/t' }, null], sqlTables: 'no',
+    }) };
+    const config: any = { getSettings: () => 'http://sc' };
+    const configuration = await new SourceConnectorService(http, config).getConfiguration();
+    expect(configuration).toEqual({
+      sources: { minio: true, orion: false, api: true, kafka: true }, pollInterval: null,
+      apis: [{ name: 'a' }], kafkaTopics: [{ name: 't', source: 'kafka://k/t' }],
+    });
   });
 
   it('durations and kinds', () => {

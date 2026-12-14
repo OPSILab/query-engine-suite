@@ -14,22 +14,131 @@ Enabled in `sourceConnectors` (at least one, or the Query-Engine finds nothing):
 
 | Connector | Source | Details |
 |---|---|---|
-| `minioConnector` | JSON, CSV and GeoJSON files in MinIO | synchronised at startup (unless `doNotSyncAtStart`), every `syncInterval` and by `PUT /api/query` |
+| `minioConnector` | JSON, CSV, GeoJSON and [Parquet](#parquet-files) files in MinIO | synchronised at startup (unless `doNotSyncAtStart`), every `syncInterval` and by `PUT /api/query` |
 | `orionConnector` | Orion `DistributionDCAT-AP` entities: each one points to a dataset, mapped by the Data Model Mapper | [Orion notifications](orion-notifications.html) |
 | `apiConnector` | the APIs of `apiConnectorConfig.apiUrls`, polled every `pollInterval` | [Incremental APIs](incremental-apis.html) |
+| `sqlConnector` (off by default) | the tables of `sqlConnectorConfig.tables` in PostgreSQL, Redshift, MySQL, MariaDB, SQL Server, Oracle | [SQL connector](sql-connector.html) |
+| `cassandraConnector` (off by default) | the tables of `cassandraConnectorConfig.tables` in Cassandra / ScyllaDB | [Cassandra and Redis](cassandra-redis-connectors.html) |
+| `redisConnector` (off by default) | the keys and streams of `redisConnectorConfig.sources` | [Cassandra and Redis](cassandra-redis-connectors.html) |
+| `mongodbConnector` (off by default) | the collections of other MongoDB servers of `mongodbConnectorConfig.sources` | [MongoDB connector](mongodb-connector.html) |
+| `elasticsearchConnector` (off by default) | the Elasticsearch / OpenSearch indices of `elasticsearchConnectorConfig.indices` | [Elasticsearch / OpenSearch connector](elasticsearch-connector.html) |
+| `kafkaConnector` (off by default) | the Kafka topics of `kafkaConnectorConfig.topics` (Debezium too) | [Kafka connector](kafka-connector.html) |
 
-Where each connector writes is set by `collections` (same values in the Query-Engine config):
+Where each connector writes is set by `collections` (same values in the Query-Engine config; there `sql`, `cassandra`,
+`redis`, `mongodb`, `elasticsearch`, `kafka`, and any other connector after the first three, must be declared or it is not searched):
 
 ```js
 collections: {
   api:   { mongo: "sources",    toMongo: true, postgres: "sources",    toPostgres: true },
   orion: { mongo: "datapoints", toMongo: true, postgres: "datapoints", toPostgres: false },
-  minio: { mongo: "minio",      toMongo: true, toPostgres: true }   // one PostgreSQL table per bucket
+  minio: { mongo: "minio",      toMongo: true, toPostgres: true },  // one PostgreSQL table per bucket
+  sql:   { mongo: "sql",        toMongo: true, postgres: "sql_records", toPostgres: false },
+  cassandra: { mongo: "cassandra", toMongo: true, postgres: "cassandra_records", toPostgres: false },
+  redis: { mongo: "redis",      toMongo: true, postgres: "redis_records", toPostgres: false },
+  mongodb: { mongo: "mongodb",  toMongo: true, postgres: "mongodb_records", toPostgres: false },
+  elasticsearch: { mongo: "elasticsearch", toMongo: true, postgres: "elasticsearch_records", toPostgres: false },
+  kafka: { mongo: "kafka",      toMongo: true, postgres: "kafka_records", toPostgres: false }
 }
 ```
 
 `queryOptions.advancedSearch: false` stops every MongoDB write, `queryOptions.SQLQuery: false` every PostgreSQL write,
 whatever `toMongo` / `toPostgres` say. Moving from the old single `sources` collection: `scripts/migrateCollections.js`.
+
+## Parquet files
+
+The `.parquet` files of MinIO (written by Spark, pandas, DuckDB, the lakehouse tools...) are read when the extension is
+allowed, in the Source-Connector and in the Query-Engine (its Simple search reads the MinIO files):
+
+```js
+queryAllowedExtensions: ["csv", "json", "geojson", "parquet"],
+```
+
+- Each file becomes an array of rows, one object per row (column name → value), stored like a JSON array file.
+- With [hyparquet](https://github.com/hyparam/hyparquet) (pure JavaScript, no native library); compressions snappy,
+  gzip, zstd, brotli, lz4.
+- Dates (`TIMESTAMP`, `DATE`) stay dates; 64-bit integers become numbers when exact, else text; binary columns base64;
+  lists and structs as arrays and objects.
+- The file is read whole in memory: fine for files up to some hundreds of MB, not for huge ones.
+- A file that is not valid Parquet: logged, not stored.
+- Iceberg, Delta Lake and Hudi tables are Parquet files plus their metadata: their data files are read this way one
+  by one, without the table view (deleted rows, versions).
+
+## APIs mapped by the Data Model Mapper
+
+An API of `apiConnectorConfig.apiUrls` with a **`mapID`** is stored as the Data Model Mapper maps it, as the Orion
+datasets with a map:
+
+```js
+{ name: "Stations", url: "https://api.example.org/stations", mapID: "stations-to-ngsi" }
+```
+
+- The answer (each one: each page, window, batch element) is sent to `mapEndpoint` in the body (`sourceData`,
+  `sourceDataType` json, the `mapID`): the Source-Connector has already read it (authentication, pages, windows),
+  the mapper does not download it. The token: the same as for Orion (`authConfig`, refreshed once when refused).
+- Order: the answer checked (`completeAnswer`), the `hideFields` replaced by their pseudonyms (the mapper never gets
+  the values in clear), mapped, then the dates of the request added (incremental APIs) and stored. The pages are
+  followed on the answer as the API gives it (`condition`, `offsetValue` from the response).
+- The `id` of a mapped object is its `sourceId`, as for every API record.
+- A mapper that fails: nothing of that answer is stored, as for an incomplete answer; a non incremental API keeps the
+  records of the previous poll, an incremental one asks that window again at the next poll.
+- `mapBatchSize` (1000): items per request to the mapper. `mapSourceDataType`: an answer that is text (`csv`,
+  `xml`...) is sent as it is, with that type.
+- The live Simple search of the Query-Engine searches the answer as it is or mapped:
+  [`simpleSearchOptions.api.mappedApis`](query-engine.html#simple-search-on-the-apis-with-a-mapid).
+
+## Prometheus and Loki
+
+They have no connector of their own: their HTTP API is read by the `apiConnector`, as any API
+(`test/apiPrometheusLoki.test.js` runs these examples against fakes of the two APIs).
+
+```js
+apiConnectorConfig: {
+  apiUrls: [
+    // Prometheus, an instant query (not incremental: the query in the url, encoded)
+    {
+      name: "Prometheus up",
+      url: "https://prometheus.example.org/api/v1/query?query=" + encodeURIComponent("up"),
+      headers: { Authorization: { type: "basic", alwaysSend: true, credentials: { username: "reader", password: "..." } } },
+      completeAnswer: response => response.data?.status == "success"
+    },
+    // Prometheus, a range query: the time since the last poll, in windows of at most an hour
+    {
+      name: "Temperatures",
+      url: "https://prometheus.example.org/api/v1/query_range",
+      queryParams: { query: "avg by (sensor) (temperature)", step: "60s" },
+      incremental: true,
+      incrementalParams: {
+        startDateParam: "start", startDateFormat: "RFC 3339", startDateValue: "2026-12-01T00:00:00Z",
+        endDateParam: "end", endDateFormat: "RFC 3339", maxWindow: 60 * 60 * 1000
+      },
+      completeAnswer: response => response.data?.status == "success"
+    },
+    // Loki: the log lines of a query (limit: the most lines Loki answers per request, keep the windows small)
+    {
+      name: "App errors",
+      url: "https://loki.example.org/loki/api/v1/query_range",
+      queryParams: { query: '{job="app"} |= "error"', limit: 5000, direction: "forward" },
+      incremental: true,
+      incrementalParams: {
+        startDateParam: "start", startDateFormat: "RFC 3339", startDateValue: "2026-12-01T00:00:00Z",
+        endDateParam: "end", endDateFormat: "RFC 3339", maxWindow: 30 * 60 * 1000
+      }
+    }
+  ]
+}
+```
+
+- Each answer (each window) is one record, as Prometheus or Loki gives it: `data.result` holds the series
+  (`metric` and `values` `[time, "value"]`) or the streams (`stream` and `values` `[nanoseconds, "line"]`). The
+  Advanced search finds them by `data.result.metric.sensor`, `data.result.stream.job`..., unwrapping the arrays; the
+  Simple search finds the words of the log lines.
+- The records of an incremental API carry the dates of their request (`start`, `end`).
+- Both accept RFC 3339 dates; Grafana Cloud uses basic authentication (the user id and an access token).
+- `queryParams` are sent only by the incremental APIs: in a non incremental one the query goes in the url.
+- Loki with several tenants: the tenant in the `X-Scope-OrgID` header, a plain value next to the authentication,
+  `headers: { Authorization: { type: "basic", … }, "X-Scope-OrgID": "tenant-a" }` (several tenants in one query:
+  `"tenant-a|tenant-b"`). Any header with a plain text value is sent as it is, by the `apiConnector` and by the Simple
+  search.
 
 ## Non incremental APIs
 
@@ -87,7 +196,7 @@ pseudonymisation: the data stay personal data as long as the key exists.
 |---|---|
 | `POST /api/orion/subscribe/:mapID`, `POST /api/orion/subscribe` | Orion notification (queued); **open**, no token |
 | `GET /api/queue` | the Orion notifications waiting or being processed |
-| `GET /api/config` | what can be shown of the configuration (connectors enabled, poll interval, APIs: url, paginated / batch, incremental, start date, maxWindow); **open**, nothing secret |
+| `GET /api/config` | what can be shown of the configuration (connectors enabled, poll interval, APIs: url, paginated / batch, incremental, start date, maxWindow; the tables / sources / indices / topics of the other connectors: name, source, incremental, Redis stream, Kafka format); **open**, nothing secret. Shown by the frontend page `/configuration` |
 | `PUT /api/query` | synchronise MinIO and check the Orion entities now |
 | `POST /api/rebuild`, `GET /api/rebuild` | rebuild keys / values / entries or PostgreSQL; progress |
 | `POST /api/incremental/reset`, `GET /api/incremental/reset` | reset APIs (incremental or not); progress |

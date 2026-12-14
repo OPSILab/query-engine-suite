@@ -100,6 +100,53 @@
     </div>
     }
   </section>
+
+  <!-- the tables, sources, indices and topics of the other connectors -->
+  @if (showConnectors) {
+  <section class="ap-card">
+    <h2 class="ap-card__title">{{ 'Databases and streams' | translate }}
+      <span class="ap-badge" [class.ap-badge--muted]="!connectorRows.length">{{ connectorRows.length }}</span>
+    </h2>
+    <p class="ap-card__info">{{ 'Databases and streams info' | translate }}</p>
+    @if (!connectorRows.length) {
+    <p class="ap-message">{{ 'No databases configured' | translate }}</p>
+    } @else {
+    <div class="ap-table-wrap">
+      <table class="ap-table">
+        <thead>
+          <tr>
+            <th scope="col">{{ 'Connector' | translate }}</th>
+            <th scope="col">{{ 'Name' | translate }}</th>
+            <th scope="col">{{ 'Source' | translate }}</th>
+            <th scope="col">{{ 'Read mode' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of connectorRows; track $index) {
+          <tr>
+            <td class="ap-nowrap">
+              {{ row.label | translate }}
+              @if (row.disabled) {
+              <span class="ap-badge ap-badge--muted" [title]="'Connector disabled info' | translate">{{ 'disabled' | translate }}</span>
+              }
+            </td>
+            <td>{{ row.name || '—' }}</td>
+            <td class="ds-mono cf-break">{{ row.source || '—' }}</td>
+            <td class="ap-nowrap">
+              @if (row.mode; as mode) {
+              {{ mode.key | translate: mode.params }}
+              } @else {
+              —
+              }
+            </td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    }
+  </section>
+  }
   } @else if (loading) {
   <section class="ap-card"><p class="ap-message">{{ 'Loading' | translate }}</p></section>
   }

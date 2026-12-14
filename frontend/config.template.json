@@ -1,4 +1,8 @@
 {
+  "setup": {
+    "enabled": true,
+    "url": "http://127.0.0.1:4999/"
+  },
   "defaultTheme": "system",
   "fontScale": 1.5,
   "enableAuthentication": true,

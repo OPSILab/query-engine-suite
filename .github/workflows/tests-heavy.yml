@@ -1,0 +1,87 @@
+# The tests against the REAL heavy servers of docker-compose.test-heavy.yml: Elasticsearch 8, Kafka 3.8 (KRaft) and,
+# in the Source-Connector, Cassandra 4.1. The usual workflows (tests-source-connector.yml, tests-query-engine.yml) use
+# fakes of them, so that a push stays fast; this one checks every night that the fakes still match the real protocols
+# (a new version of kafkajs, of Elasticsearch...): a break is seen within a day. Also by hand (Run workflow) and when
+# the heavy compose files or this workflow change.
+# Only the test files that read those servers run, with their variables (without them the tests would be skipped: here
+# a skipped one fails the job).
+name: Tests heavy servers (nightly)
+
+on:
+  schedule:
+    - cron: '43 3 * * *'
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'Source-Connector/docker-compose.test-heavy.yml'
+      - 'Query-Engine/docker-compose.test-heavy.yml'
+      - '.github/workflows/tests-heavy.yml'
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: Source-Connector
+            files: test/elasticsearchConnector.test.js test/kafkaConnector.test.js test/cassandraConnector.test.js
+            elasticsearch: http://127.0.0.1:9201
+            kafka: 127.0.0.1:9094
+            cassandra: 127.0.0.1:9043
+          - project: Query-Engine
+            files: test/simpleSearchDatabases.test.js
+            elasticsearch: http://127.0.0.1:9202
+            kafka: 127.0.0.1:9095
+            cassandra: ''
+    name: ${{ matrix.project }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ${{ matrix.project }}/package-lock.json
+
+      - name: Start the test databases and the heavy servers
+        run: |
+          npm run test:db
+          npm run test:db:heavy
+
+      - name: Install
+        run: npm ci
+
+      - name: Test against the real servers
+        env:
+          ELASTICSEARCH_TEST_URL: ${{ matrix.elasticsearch }}
+          KAFKA_TEST_BROKERS: ${{ matrix.kafka }}
+          CASSANDRA_TEST_HOST: ${{ matrix.cassandra }}
+        run: |
+          set -o pipefail
+          node --test --test-reporter=tap ${{ matrix.files }} | tee test-output.txt
+          # a test of a real server skipped: its server or its variable is missing, not a pass
+          if grep -E "# SKIP no (ELASTICSEARCH_TEST_URL|KAFKA_TEST_BROKERS|CASSANDRA_TEST_HOST)" test-output.txt; then
+            echo "::error::a test of a real server was skipped"
+            exit 1
+          fi
+
+      - name: Logs of the servers
+        if: failure()
+        run: |
+          docker compose -f docker-compose.test-heavy.yml logs --tail 200
+          docker compose -f docker-compose.test.yml logs --tail 100
+
+      - name: Stop them
+        if: always()
+        run: |
+          npm run test:db:heavy:down
+          npm run test:db:down

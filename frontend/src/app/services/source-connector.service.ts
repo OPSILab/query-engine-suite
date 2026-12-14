@@ -117,9 +117,36 @@ export interface PolledApi {
   maxWindowIgnored?: boolean;
 }
 
+/** The connectors of GET /api/config (an older Source-Connector: only minio, orion, api). */
+export const CONNECTOR_KEYS = ['minio', 'orion', 'api', 'sql', 'cassandra', 'redis', 'mongodb', 'elasticsearch', 'kafka'] as const;
+export type ConnectorKey = typeof CONNECTOR_KEYS[number];
+
+/** A table / source / index / topic read by a connector, as GET /api/config shows it (never credentials or queries). */
+export interface ConnectorSource {
+  name?: string;
+  /** host, port, database, table... as stored in the documents */
+  source?: string;
+  /** sqlTables: the kind of database */
+  client?: string;
+  /** sqlTables, mongodbSources, elasticsearchIndices */
+  incremental?: boolean;
+  /** redisSources: a stream (else keys) */
+  stream?: boolean;
+  /** kafkaTopics: json, text, debezium */
+  format?: string;
+}
+
+/** The lists of GET /api/config, one per connector after the APIs. */
+export const CONNECTOR_LISTS = {
+  sql: 'sqlTables', cassandra: 'cassandraTables', redis: 'redisSources', mongodb: 'mongodbSources',
+  elasticsearch: 'elasticsearchIndices', kafka: 'kafkaTopics',
+} as const;
+type ConnectorListKey = typeof CONNECTOR_LISTS[keyof typeof CONNECTOR_LISTS];
+
 /** GET /api/config: what anyone may see of the configuration of the Source-Connector. */
-export interface PublicConfiguration {
-  sources: { minio: boolean; orion: boolean; api: boolean };
+export interface PublicConfiguration extends Partial<Record<ConnectorListKey, ConnectorSource[]>> {
+  /** only the connectors the Source-Connector knows (an older one: minio, orion, api) */
+  sources: Partial<Record<ConnectorKey, boolean>> & { minio: boolean; orion: boolean; api: boolean };
   /** ms */
   pollInterval: number | null;
   apis: PolledApi[];
@@ -147,11 +174,21 @@ export class SourceConnectorService {
 
   /** What anyone may see of the configuration (no authentication needed). */
   getConfiguration(): Promise<PublicConfiguration> {
-    return firstValueFrom(this.http.get<Partial<PublicConfiguration>>(this.url('/config'))).then(res => ({
-      sources: { minio: !!res?.sources?.minio, orion: !!res?.sources?.orion, api: !!res?.sources?.api },
-      pollInterval: typeof res?.pollInterval === 'number' ? res.pollInterval : null,
-      apis: Array.isArray(res?.apis) ? res!.apis! : [],
-    }));
+    return firstValueFrom(this.http.get<Partial<PublicConfiguration>>(this.url('/config'))).then(res => {
+      const sources: PublicConfiguration['sources'] = { minio: !!res?.sources?.minio, orion: !!res?.sources?.orion, api: !!res?.sources?.api };
+      for (const key of CONNECTOR_KEYS)
+        if (res?.sources && key in res.sources)
+          sources[key] = !!res.sources[key];
+      const configuration: PublicConfiguration = {
+        sources,
+        pollInterval: typeof res?.pollInterval === 'number' ? res.pollInterval : null,
+        apis: Array.isArray(res?.apis) ? res!.apis! : [],
+      };
+      for (const list of Object.values(CONNECTOR_LISTS))
+        if (Array.isArray(res?.[list]))
+          configuration[list] = res![list]!.filter(entry => entry && typeof entry === 'object');
+      return configuration;
+    });
   }
 
   /** The queue of the Orion notifications (an older Source-Connector answers only { queue }). */

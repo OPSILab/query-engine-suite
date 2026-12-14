@@ -65,7 +65,7 @@ const typeDefs = parse(/* GraphQL */ `
     #           $exists $type $regex $options $not $and $or $nor $elemMatch $all $size $mod
     #   name:   "contains", case insensitive
     #   source: exact origin url of API / Orion records
-    #   collections: api, orion, minio - default queryOptions.defaultCollections, ["api", "minio"] unless configured
+    #   collections: api, orion, minio and those of config.collections (e.g. sql) - default queryOptions.defaultCollections, ["api", "minio"] unless configured
     #                (the Orion datapoints: datapoints(...))
     #   limit:  default queryOptions.graphQLDefaultLimit (100 if not set), at most queryOptions.graphQLMaxLimit (1000 if not set);
     #           limit and skip apply to each collection

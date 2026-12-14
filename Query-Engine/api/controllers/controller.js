@@ -4,7 +4,7 @@ const config = require('../../config')
 const fs = require("fs")
 const simpleSearch = require("../services/simpleSearch")
 const cacheRefresh = require("../services/cacheRefresh")
-const { CONNECTORS, collectionSettings, defaultCollections, storedCollections, parseCollections } = require("../services/collections")
+const { connectors, collectionSettings, defaultCollections, storedCollections, parseCollections } = require("../services/collections")
 const manageCollectionsView = fs.readFileSync("api/view/manage-collections.html", "utf-8")
 
 // ?limit=&skip= of the keys / values / entries suggestions: a page ({ items, hasMore }), else undefined (legacy list)
@@ -23,6 +23,7 @@ const { fieldsOption, fieldsAnswer } = require("../services/extract")
 const { checkFilter, httpStatus } = require('../services/queryGuards')
 const { sortOption, searchOptions, aggregationOption, aggregationTypes } = require('../services/aggregate')
 const dateFilter = require('../services/dateFilter')
+const requestCancel = require('../services/requestCancel')
 
 // format of the suggestions: the Advanced search file type (JSON / CSV / GeoJSON, any case), or object (no file
 // type); none: every suggestion
@@ -44,7 +45,7 @@ function skipRowsOf(raw, error) {
         throw error()
     const skipRows = {}
     for (const [c, n] of Object.entries(raw)) {
-        if (!CONNECTORS.includes(c) || !Number.isInteger(Number(n)) || Number(n) < 0)
+        if (!connectors().includes(c) || !Number.isInteger(Number(n)) || Number(n) < 0)
             throw error()
         skipRows[c] = Number(n)
     }
@@ -58,7 +59,7 @@ function advancedSearchPage(body) {
     if (body?.page === undefined || body.page === null)
         return undefined
     const limit = Number(body.page.limit)
-    const error = () => new Error(`page: limit must be 1-${service.ADVANCED_SEARCH_MAX()}, skip >= 0 (a number or { ${CONNECTORS.join(", ")} })`)
+    const error = () => new Error(`page: limit must be 1-${service.ADVANCED_SEARCH_MAX()}, skip >= 0 (a number or { ${connectors().join(", ")} })`)
     if (!Number.isInteger(limit) || limit < 1 || limit > service.ADVANCED_SEARCH_MAX())
         throw error()
     const validSkip = n => Number.isInteger(n) && n >= 0
@@ -66,7 +67,7 @@ function advancedSearchPage(body) {
     if (raw !== null && typeof raw === "object") {
         const skip = {}
         for (const [c, n] of Object.entries(raw)) {
-            if (!CONNECTORS.includes(c) || !validSkip(Number(n)))
+            if (!connectors().includes(c) || !validSkip(Number(n)))
                 throw error()
             skip[c] = Number(n)
         }
@@ -89,7 +90,18 @@ const queryMongo = async (req, res) => {
         catch (error) {
             return res.status(400).send(error.message)
         }
-        const results = await service.rawQuery(req.query, req.body.prefix, req.body.bucketName, req.headers.visibility, warnings, collections)
+        let results
+        try {
+            results = await service.rawQuery(req.query, req.body.prefix, req.body.bucketName, req.headers.visibility, warnings, collections)
+        }
+        catch (error) {
+            if (requestCancel.isCancelError(error))
+                return logger.info("Raw query cancelled by the client")
+            logger.error(error)
+            return res.status(httpStatus(error)).send(error.message || String(error))
+        }
+        if (requestCancel.cancelled())
+            return logger.info("Raw query cancelled by the client")
         // what was not searched / is incomplete: [{ kind, code, source?, message }], URI-encoded JSON
         if (warnings.length)
             res.set("X-Query-Warnings", encodeURIComponent(JSON.stringify(warnings)))
@@ -160,6 +172,9 @@ const queryMongo = async (req, res) => {
             result = fieldsAnswer(result, resultFields)
     }
     catch (error) {
+        // the client went away (Cancel): its queries were killed, nobody to answer
+        if (requestCancel.isCancelError(error))
+            return logger.info("Query mongo cancelled by the client")
         logger.error(error)
         return res.status(httpStatus(error)).send(error.message || String(error))
     }
@@ -199,14 +214,14 @@ module.exports = {
     // (simpleSearchOptions); default: in queryOptions.defaultCollections (selected for a user who has not chosen
     // yet). The labels shown to the user are in the frontend config.
     getCollections: async (req, res) => {
-        const live = simpleSearch.options()
         const byDefault = defaultCollections()
         res.send({
-            collections: CONNECTORS.map(id => ({
+            collections: connectors().map(id => ({
                 id,
                 default: byDefault.includes(id),
                 advancedSearch: collectionSettings(id).toMongo,
-                simpleSearch: id == "orion" ? live.orion === true : live[id] !== false,
+                // the Simple search reads api, minio, sql, redis unless off, orion and cassandra only when on
+                simpleSearch: simpleSearch.searchable(id),
                 // in PostgreSQL (collections.<id>.toPostgres): found by the SQL queries
                 sql: collectionSettings(id).toPostgres
             })),
@@ -335,7 +350,7 @@ module.exports = {
     deleteCollection: async (req, res) => {
         const { collectionName } = req.body;
 
-        const protectedNames = ['system.indexes', 'users', 'roles', 'datapoints', 'dimensions', 'entities', 'entries', 'keys', 'sources', 'values', 'minio', ...CONNECTORS.map(c => collectionSettings(c).mongo)]
+        const protectedNames = ['system.indexes', 'users', 'roles', 'datapoints', 'dimensions', 'entities', 'entries', 'keys', 'sources', 'values', 'minio', ...connectors().map(c => collectionSettings(c).mongo)]
         if (!collectionName || protectedNames.includes(collectionName)) {
             return res.status(400).json({ message: 'Collection non valida' });
         }

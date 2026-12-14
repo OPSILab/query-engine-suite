@@ -1,0 +1,80 @@
+# The images of the demo (demo/) on Docker Hub, so that demo/docker-compose.hub.yml runs with nothing else:
+#   engineeringopsilab/query-engine-suite-demo-mongo         MongoDB 4.4 with the mock data
+#   engineeringopsilab/query-engine-suite-demo-query-engine  the Query-Engine of master with the config.js of the demo
+#   engineeringopsilab/query-engine-suite-demo-frontend      the frontend of master (served from /) with its config.json
+# Tags: latest and sha-<commit>. Built at every push on master that changes the demo, the Query-Engine or the frontend
+# (or by hand: Run workflow); before the push the demo is started from the new images and checked (the mock data are
+# loaded, the Query-Engine answers, the frontend page and its config.json are served): a broken demo is not pushed.
+# Secrets of the suite: DOCKER_USERNAME, DOCKER_PASSWORD (a Docker Hub user that can push to engineeringopsilab, as
+# the build workflows of the three repos).
+name: Build demo images
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'demo/**'
+      - 'Query-Engine/**'
+      - 'frontend/**'
+      - '.github/workflows/build-demo.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: build-demo
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PREFIX: engineeringopsilab/query-engine-suite-demo
+
+jobs:
+  build-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the suite
+        uses: actions/checkout@v4
+
+      - name: Build the images
+        run: |
+          tag="sha-${GITHUB_SHA::7}"
+          docker build -t qe-demo/query-engine Query-Engine
+          docker build -t qe-demo/frontend --build-arg BASE_HREF=/ frontend
+          for image in mongo query-engine frontend; do
+            docker build -f "demo/images/$image.Dockerfile" -t "$PREFIX-$image:latest" -t "$PREFIX-$image:$tag" demo
+          done
+
+      - name: Check the demo
+        run: |
+          docker compose -f demo/docker-compose.hub.yml up -d --pull never --wait --wait-timeout 180
+          # the mock data (README of the demo: 320 documents of the APIs)
+          count=$(docker compose -f demo/docker-compose.hub.yml exec -T mongo mongo --quiet QueryEngineDemo --eval "db.sources.countDocuments({})")
+          echo "sources: $count"
+          test "$count" = "320"
+          # the Query-Engine answers (its collections) and the frontend serves the page and the demo config.json
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:3401/api/collections > collections.json && break; sleep 2; done
+          cat collections.json
+          grep -q '"api"' collections.json
+          curl -fsS http://127.0.0.1:4400/ | grep -q '<app-root'
+          curl -fsS http://127.0.0.1:4400/assets/config.json | grep -q 'presetSearches'
+
+      - name: Logs of the demo
+        if: failure()
+        run: docker compose -f demo/docker-compose.hub.yml logs
+
+      - name: Stop the demo
+        if: always()
+        run: docker compose -f demo/docker-compose.hub.yml down -v
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Push the images
+        run: |
+          for image in mongo query-engine frontend; do
+            docker push --all-tags "$PREFIX-$image"
+          done

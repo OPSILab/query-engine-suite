@@ -1,16 +1,34 @@
 import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
-import { PolledApi, PublicConfiguration, SourceConnectorService } from '../services/source-connector.service';
+import { CONNECTOR_KEYS, CONNECTOR_LISTS, ConnectorKey, ConnectorSource, PolledApi, PublicConfiguration, SourceConnectorService } from '../services/source-connector.service';
 import { SourceConnectorComponent } from '../source-connector/source-connector.component';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+const CONNECTOR_LABELS: Record<ConnectorKey, string> = {
+  minio: 'MinIO', orion: 'Orion', api: 'External APIs', sql: 'SQL databases', cassandra: 'Cassandra', redis: 'Redis',
+  mongodb: 'MongoDB', elasticsearch: 'Elasticsearch', kafka: 'Kafka',
+};
+
+/** A row of the table of the databases and streams read by the connectors. */
+export interface ConnectorRow {
+  connector: ConnectorKey;
+  label: string;
+  /** the connector is turned off: the source is configured but not read */
+  disabled: boolean;
+  name?: string;
+  source?: string;
+  /** how it is read, an i18n key and its params */
+  mode: { key: string; params?: Record<string, string> } | null;
+}
+
 /**
  * /configuration (everyone, no guard): what can be seen of the configuration of the Source-Connector, read only
  * (GET /api/config, which shows nothing secret): the sources enabled (MinIO, Orion, APIs), how often the APIs are
  * polled, and every API polled - its url, whether it is paginated / batch, incremental or not and, if it is, its
- * start date and the longest window of one request (maxWindow).
+ * start date and the longest window of one request (maxWindow); then the tables, sources, indices and topics of the
+ * other connectors (SQL, Cassandra, Redis, MongoDB, Elasticsearch, Kafka) - never connections, credentials or queries.
  */
 @Component({
   selector: 'app-configuration',
@@ -25,11 +43,43 @@ export class ConfigurationComponent implements OnInit {
   error: string | null = null;
   loading = false;
 
-  readonly sources: { key: 'minio' | 'orion' | 'api'; label: string }[] = [
-    { key: 'minio', label: 'MinIO' },
-    { key: 'orion', label: 'Orion' },
-    { key: 'api', label: 'External APIs' },
-  ];
+  /** The connectors the Source-Connector reports (an older one: MinIO, Orion, APIs). */
+  get sources(): { key: ConnectorKey; label: string }[] {
+    const sources = this.configuration?.sources;
+    return CONNECTOR_KEYS.filter(key => sources?.[key] !== undefined).map(key => ({ key, label: CONNECTOR_LABELS[key] }));
+  }
+
+  /** The tables / sources / indices / topics of the connectors after the APIs, one row each. */
+  static connectorRows(configuration: PublicConfiguration | null): ConnectorRow[] {
+    if (!configuration) return [];
+    const rows: ConnectorRow[] = [];
+    for (const [connector, list] of Object.entries(CONNECTOR_LISTS) as [keyof typeof CONNECTOR_LISTS, string][])
+      for (const entry of (configuration as any)[list] as ConnectorSource[] || [])
+        rows.push({
+          connector, label: CONNECTOR_LABELS[connector], disabled: configuration.sources[connector] === false,
+          name: entry.name, source: entry.source, mode: ConfigurationComponent.mode(connector, entry),
+        });
+    return rows;
+  }
+
+  /** How a source is read: incremental or whole, stream or keys, the format of a topic. */
+  static mode(connector: ConnectorKey, entry: ConnectorSource): ConnectorRow['mode'] {
+    if (connector === 'redis') return { key: entry.stream ? 'Redis stream' : 'Redis keys' };
+    if (connector === 'kafka') return { key: 'Kafka format', params: { format: entry.format || 'json' } };
+    if (connector === 'cassandra') return { key: 'Read whole' };
+    if (typeof entry.incremental === 'boolean') return { key: entry.incremental ? 'Read incremental' : 'Read whole' };
+    return null;
+  }
+
+  get connectorRows(): ConnectorRow[] {
+    return ConfigurationComponent.connectorRows(this.configuration);
+  }
+
+  /** The card of the databases and streams: some configured, or one of those connectors enabled. */
+  get showConnectors(): boolean {
+    const sources = this.configuration?.sources;
+    return this.connectorRows.length > 0 || Object.keys(CONNECTOR_LISTS).some(key => sources?.[key as ConnectorKey]);
+  }
 
   constructor(private api: SourceConnectorService) {
     this.configured = !!api.baseUrl;

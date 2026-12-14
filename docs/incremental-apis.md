@@ -69,6 +69,9 @@ request, start and end inclusive:
 }
 ```
 
+A header with a plain text value is sent as it is too: `headers: { "X-API-Key": "<key>" }`, also next to an
+`Authorization` with a token or basic auth (the token form above allows a single header).
+
 → `POST …/observatory?source=matomo&report=all` with `{ "start_date": "2026-01-01", "end_date": "2026-01-01" }`, then
 the next day. The records get the dates of their request as with a GET ([below](#request-dates-on-the-records)).
 

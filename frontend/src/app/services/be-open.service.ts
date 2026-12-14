@@ -129,7 +129,8 @@ export interface ResultsPage {
 
 /**
  * The collections of the Query-Engine (one per Source-Connector connector): api (apiConnector records), orion
- * (Orion datasets, datapoints), minio (MinIO files). advancedSearch / simpleSearch: searched by that mode.
+ * (Orion datasets, datapoints), minio (MinIO files), and the others its config declares (e.g. sql, the rows of
+ * external databases). advancedSearch / simpleSearch: searched by that mode.
  */
 export interface CollectionInfo {
   id: string;
@@ -151,7 +152,7 @@ export interface QueryExamples {
 }
 
 /** Names shown for the collections, unless config.json has "collectionLabels". */
-export const DEFAULT_COLLECTION_LABELS: Record<string, string> = { api: "Sources", orion: "Datapoints", minio: "MinIO" };
+export const DEFAULT_COLLECTION_LABELS: Record<string, string> = { api: "Sources", orion: "Datapoints", minio: "MinIO", sql: "Databases", cassandra: "Cassandra", redis: "Redis", mongodb: "MongoDB", elasticsearch: "Elasticsearch", kafka: "Kafka" };
 
 /**
  * An HTTP request of the Source-Connector, failed or successful (its statuslog collection, GET /api/statuslog of the

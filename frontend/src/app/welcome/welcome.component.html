@@ -1,0 +1,43 @@
+<app-layout>
+<ng-container ngProjectAs="[topbar]">
+  <app-theme-picker></app-theme-picker>
+</ng-container>
+
+<div class="ds-page wl-page">
+  <section class="ap-panel">
+    <h1 class="ap-title">{{ 'Welcome title' | translate }}</h1>
+    <p class="ap-subtitle">{{ 'Welcome subtitle' | translate }}</p>
+  </section>
+
+  <div class="wl-cards">
+    <section class="ap-card wl-card">
+      <h2 class="ap-card__title">{{ 'Welcome setup title' | translate }}</h2>
+      <p>{{ 'Welcome setup text' | translate }}</p>
+      <ol class="wl-steps">
+        <li>{{ 'Welcome setup step 1' | translate }}</li>
+        <li>{{ 'Welcome setup step 2' | translate }}</li>
+        <li>{{ 'Welcome setup step 3' | translate }}</li>
+      </ol>
+      <a class="ds-primary-button wl-button" [href]="setup.url" target="_blank" rel="noopener">{{ 'Welcome setup open' | translate }}</a>
+      @if (!localSetup) {
+      <p class="wl-note">{{ 'Welcome setup remote' | translate }}</p>
+      }
+    </section>
+
+    @if (session.authEnabled) {
+    <section class="ap-card wl-card">
+      <h2 class="ap-card__title">{{ 'Welcome login title' | translate }}</h2>
+      <p>{{ 'Welcome login text' | translate }}</p>
+      <button type="button" class="ds-primary-button wl-button" (click)="login()">{{ 'Log in' | translate }}</button>
+    </section>
+    }
+
+    <section class="ap-card wl-card">
+      <h2 class="ap-card__title">{{ 'Welcome use title' | translate }}</h2>
+      <p>{{ 'Welcome use text' | translate }}</p>
+      <button type="button" class="ds-primary-button wl-button" (click)="use()">{{ 'Welcome use button' | translate }}</button>
+    </section>
+  </div>
+  <p class="wl-note">{{ 'Welcome once' | translate }}</p>
+</div>
+</app-layout>

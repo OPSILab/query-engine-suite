@@ -13,6 +13,8 @@ const config = require('../../config')
 const minioWriter = require("../../inputConnectors/minioConnector")
 const httpClient = require('../../utils/httpClient')
 const getClient = require('../../inputConnectors/postgresConnector')
+const requestCancel = require('./requestCancel')
+const { Query: PgQuery, Client: PgClient } = require('pg')
 const mongoose = require("mongoose")
 let client
 function setClient() {
@@ -169,6 +171,28 @@ const diskUse = needed => needed && config.queryOptions?.allowDiskUse === true ?
 // The errors of MongoDB caused by what the user asked (an invalid pipeline, a sort / group beyond the memory limit):
 // 400 with the message of MongoDB, instead of 500. userInput: every error of MongoDB but the time limit (pipelines).
 const MEMORY_LIMIT_CODES = new Set([292, 16819, 16820, 16945, 146])
+// The SQL query of a cancelled request: out of the queue of the client if it has not started yet, else cancelled on
+// PostgreSQL (pg_cancel_backend of the backend of the client, from a short connection of the same user: allowed
+// without special roles)
+async function cancelSql(client, sql, connection = config.postgreReaderConfig) {
+    const queued = client.queryQueue ? client.queryQueue.indexOf(sql) : -1
+    if (queued >= 0) {
+        client.queryQueue.splice(queued, 1)
+        return "dequeued"
+    }
+    if (client.activeQuery !== sql || !client.processID)
+        return "not running"
+    const canceller = new PgClient(connection)
+    try {
+        await canceller.connect()
+        await canceller.query("SELECT pg_cancel_backend($1)", [client.processID])
+        return "cancelled"
+    }
+    finally {
+        await canceller.end().catch(() => { })
+    }
+}
+
 async function mongoErrors(run, userInput = false) {
     try {
         return await run()
@@ -208,7 +232,7 @@ async function suggestions(Model, filter, projection, sort, page, tooMany) {
 
 // Everything with disableAuth, otherwise only what the user may see for the selected visibility (see visibility.js).
 const { objectFilter, collectionVisibilityFilter, visibleIn } = require('./visibility')
-const { CONNECTORS, defaultCollections, storedCollections, collectionModel } = require('./collections')
+const { connectors, defaultCollections, storedCollections, collectionModel } = require('./collections')
 
 // keys / values / entries of some collections only (the Source-Connector writes the connectors in `connectors`).
 // No collections: queryOptions.defaultCollections (default api + minio: no datapoints). Documents written before the
@@ -249,6 +273,7 @@ async function listCollections() {
 }
 
 module.exports = {
+    _cancelSql: cancelSql, // tests
 
     // GraphQL datapoints cache: one collection, versioned (services/queryCache.js)
     backupCache: queryCache.backupCache,
@@ -463,8 +488,10 @@ module.exports = {
         return simpleSearch.limits()
     },
 
-    // collections: minio (the files, read from MinIO), api / orion (searched live); default: all of them
-    async rawQuery(query, prefix, bucket, visibility, warnings = [], collections = CONNECTORS) {
+    // collections: minio (the files, read from MinIO), api / orion / sql / redis / cassandra / mongodb /
+    // elasticsearch / kafka (searched live);
+    // default: all of them
+    async rawQuery(query, prefix, bucket, visibility, warnings = [], collections = connectors()) {
         logger.info("Raw query")
         let objects = []
         if (visibility == "public")
@@ -479,7 +506,7 @@ module.exports = {
             const read = new Array(listed.length)
             let next = 0
             await Promise.all(Array.from({ length: Math.min(concurrency, listed.length) }, async () => {
-                while (next < listed.length) {
+                while (next < listed.length && !requestCancel.cancelled()) {
                     const index = next++
                     const obj = listed[index]
                     try {
@@ -493,10 +520,12 @@ module.exports = {
             }))
             objects.push(...read.filter(Boolean))
         }
-        // API / Orion records are public data: searched for the public visibility (or everything, with disableAuth)
-        if ((visibility == "public" || config.authConfig?.disableAuth) && (selected.has("api") || selected.has("orion"))) {
+        // API / Orion records and the rows of the databases are public data: searched for the public visibility (or
+        // everything, with disableAuth)
+        const live = ["api", "orion", "sql", "redis", "cassandra", "mongodb", "elasticsearch", "kafka"]
+        if ((visibility == "public" || config.authConfig?.disableAuth) && live.some(c => selected.has(c))) {
             warnings.push(...simpleSearch.limits().filter(w => w.collection != "minio" && selected.has(w.collection)))
-            objects.push(...await simpleSearch.searchLive(query.value, warnings, { api: selected.has("api"), orion: selected.has("orion") }))
+            objects.push(...await simpleSearch.searchLive(query.value, warnings, Object.fromEntries(live.map(c => [c, selected.has(c)]))))
         }
         if (options.minio === false && selected.has("minio"))
             warnings.unshift(...simpleSearch.limits().filter(w => w.collection == "minio"))
@@ -544,7 +573,10 @@ module.exports = {
                 }
                 else
                     */
-                    client.query(query, (err, res) => {
+                    const sql = new PgQuery(query, undefined, (err, res) => {
+                        stopCancel()
+                        if (requestCancel.cancelled())
+                            return logger.info("Query sql cancelled by the client")
                         if (err) {
                             logger.error("ERROR");
                             logger.error(err);
@@ -558,6 +590,9 @@ module.exports = {
                             logger.info("Query sql finished")
                         }
                     });
+                    // the client goes away (Cancel): the query taken out of the queue, or stopped on PostgreSQL
+                    const stopCancel = requestCancel.onAbort(() => cancelSql(client, sql))
+                    client.query(sql)
             /*}
         );*/
     }

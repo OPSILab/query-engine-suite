@@ -42,6 +42,7 @@ On the same machine, give each its own: `sourceConnectorPort` and `queryEnginePo
 | `authConfig.adminToken` | `""` | with `disableAuth`: the `X-Admin-Token` that opens the cache management |
 | `authConfig.userInfoEndpoint` | | returns `{ pilot, username, email }` for the token |
 | `queryOptions.defaultCollections` | `["api", "minio"]` | collections searched when the request does not say |
+| `collections.<id>` (other than api / orion / minio) | not declared | another collection to search, e.g. `sql: { mongo: "sql", toMongo: true }` for the [SQL connector](sql-connector.html), `cassandra` / `redis` for the [Cassandra and Redis connectors](cassandra-redis-connectors.html), `mongodb` for the [MongoDB connector](mongodb-connector.html), `elasticsearch` for the [Elasticsearch / OpenSearch connector](elasticsearch-connector.html), `kafka` for the [Kafka connector](kafka-connector.html); without it the collection is unknown |
 | `queryOptions.advancedSearchMaxResults` | `1000` | highest Advanced search page |
 | `queryOptions.suggestionsMaxResults` | `500` | highest suggestions page |
 | `queryOptions.mongoMaxTimeMS` | `900000` | MongoDB query time limit (504 beyond) |
@@ -50,13 +51,22 @@ On the same machine, give each its own: `sourceConnectorPort` and `queryEnginePo
 | `cache.keepVersions` | `3` | [versions kept per query](cache.html#pruning-keepversions), active included |
 | `cache.maxDatapoints` | `5000000` | cache size limit; `0`: none |
 | `statusLog.ignoredUrls` / `ignoredPrefixes` | `[]` | [ignored urls](status-log.html#ignored-urls) that cannot be listed again from the frontend |
-| `simpleSearchOptions` | | live sources of the Simple search (`minio`, `api`, `orion`), pages, timeouts, `minioConcurrency` (MinIO files read at the same time, default 1) |
+| `simpleSearchOptions` | | live sources of the Simple search (`minio`, `api`, `orion`, and the [databases](query-engine.html#simple-search-on-the-databases) `sql`, `redis`, `elasticsearch` on, `cassandra`, `mongodb`, `kafka` off), pages, timeouts, `minioConcurrency` (MinIO files read at the same time, default 1), `maxRedisKeys`, `maxStreamEntries`, `maxCassandraRows`, `maxMongoDocs`, `maxKafkaMessages`; `api` can be `{ enabled, mappedApis: "live" \| "mapped" }` for the [APIs with a mapID](source-connector.html#apis-mapped-by-the-data-model-mapper) |
+| `sqlConnectorConfig`, `redisConnectorConfig`, `cassandraConnectorConfig`, `mongodbConnectorConfig`, `elasticsearchConnectorConfig`, `kafkaConnectorConfig` | empty | the same blocks as in the Source-Connector: the databases and topics the Simple search reads live |
+| `queryAllowedExtensions` | `["csv", "json", "geojson"]` | the MinIO files read; add `"parquet"` for the [Parquet files](source-connector.html#parquet-files) |
 
 ## Source-Connector
 
 | Key | Default | Purpose |
 |---|---|---|
-| `sourceConnectors` | all `true` | which connectors run |
+| `sourceConnectors` | all `true`; `sqlConnector`, `cassandraConnector`, `redisConnector`, `mongodbConnector`, `elasticsearchConnector`, `kafkaConnector` `false` | which connectors run |
+| `sqlConnectorConfig.tables`, `pollInterval`, `batchSize` | `[]`, 1 day, `1000` | the tables of external databases read by the [SQL connector](sql-connector.html) |
+| `cassandraConnectorConfig.tables`, `pollInterval`, `fetchSize` | `[]`, 1 day, `1000` | the [Cassandra tables](cassandra-redis-connectors.html#cassandra) read |
+| `redisConnectorConfig.sources`, `pollInterval`, `batchSize`, `retryInterval` | `[]`, 1 hour, `500`, 1 minute | the [Redis keys and streams](cassandra-redis-connectors.html#redis) read; a stream with `subscribe: true` followed as its entries arrive |
+| `mongodbConnectorConfig.sources`, `pollInterval`, `batchSize`, `retryInterval` | `[]`, 1 day, `1000`, 1 minute | the [collections of other MongoDB servers](mongodb-connector.html) read; with `subscribe: true` their changes followed (change streams) |
+| `elasticsearchConnectorConfig.indices`, `pollInterval`, `batchSize` | `[]`, 1 day, `1000` | the [Elasticsearch / OpenSearch indices](elasticsearch-connector.html) read |
+| `kafkaConnectorConfig.topics`, `clientId`, `batchSize`, `retryInterval` | `[]`, `source-connector`, `500`, 1 minute | the [Kafka topics](kafka-connector.html) read (a consumer each, not polled) |
+| `queryAllowedExtensions` | `["csv", "json", "geojson"]` | the MinIO files read; add `"parquet"` for the [Parquet files](source-connector.html#parquet-files) |
 | `getMapEndpoint`, `mapEndpoint`, `parseEndpoint` | | the Data Model Mapper |
 | `sessionEndpoint`, `reportEndpoint`, `feedbackEndpoint` | `…/api/output?`, `…/api/reportSync`, `…/api/feedback` | the [streamed session](orion-notifications.html#flow-of-one-notification) |
 | `dmmSessionLostTimeoutMs` | `300000` | give up when the mapper does not know the session for this long |

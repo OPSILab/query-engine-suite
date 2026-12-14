@@ -48,6 +48,13 @@ async function startFakeSources() {
         ? res.send({ access_token: "kc-token", expires_in: 300 })
         : res.sendStatus(401))
     app.get("/api/map", requireBearer("kc-token"), (req, res) => res.sendStatus(404))
+    // the data sent in the body (the APIs with a mapID): every item to { id, place }, the report at the end
+    app.post("/api/map/transform", requireBearer("kc-token"), (req, res) => {
+        if (!Array.isArray(req.body.sourceData))
+            return res.sendStatus(404) // the Orion datasets (sourceDataURL) are not mapped here
+        const output = req.body.sourceData.map(item => ({ id: "urn:" + item.id, place: item.city, map: req.body.mapID }))
+        res.set("X-Output-Count", String(output.length)).send([...output, { MAPPING_REPORT: {} }])
+    })
     app.post("/api/parse", requireBearer("kc-token"), (req, res) => res.send([{ some: "report" }, { MAPPING_REPORT: { outputId: "out-1", source: req.body.sourceDataURL } }]))
     app.get("/api/output", requireBearer("kc-token"), (req, res) => {
         const chunks = [[{ _id: "d1", region: "Rome", value: 10 }, { _id: "d2", region: "Oslo", value: 11 }], [{ _id: "d3", region: "Rome", value: 12 }]]

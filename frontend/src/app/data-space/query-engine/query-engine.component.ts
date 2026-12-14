@@ -70,6 +70,8 @@ export interface PresetSearch {
   group?: string;
   /** The output and the filter options it sets (config.json "result", "match", "sameElement"); none: the defaults. */
   result?: ResultState;
+  /** The collections it searches (config.json "collections", ids such as "orion"); none: the ones selected. */
+  collections?: string[];
 }
 
 /**
@@ -422,12 +424,14 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
     this.refreshSnippet();
   }
 
-  // ---- Collections searched: one per Source-Connector connector (api: Sources, orion: Datapoints, minio: Files).
-  // The Query-Engine says which ones exist (GET /api/collections), the labels come from config.json
+  // ---- Collections searched: one per Source-Connector connector (api: Sources, orion: Datapoints, minio: Files, and
+  // the others the Query-Engine declares, e.g. sql: Databases).
+  // The Query-Engine says which ones exist (GET /api/collections), in its order; the labels come from config.json
   // ("collectionLabels"), the user chooses with the "Search in" pills - remembered in this browser. Until the user
   // chooses, the selected ones are the Query-Engine's defaults (queryOptions.defaultCollections). An older
   // Query-Engine without collections: no choice shown, nothing sent.
   static readonly COLLECTIONS_STORAGE_KEY = 'qe.selectedCollections';
+  // the ones always there, selected until the Query-Engine answers (an older one: no choice, nothing sent)
   static readonly ALL_COLLECTIONS = ['api', 'orion', 'minio'];
   collectionOptions: (CollectionInfo & { label: string })[] = [];
   // the user's choice in this browser, or null if never chosen
@@ -540,8 +544,8 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
         this.loadKeysWithValuesNotSuggested();
       }
       // never chosen in this browser: the Query-Engine's defaults (all of them if it doesn't say)
-      if (!this.savedCollections && list.some(c => c.default !== undefined))
-        this.selectedCollections = QueryEngineComponent.ALL_COLLECTIONS.filter(id => list.some(c => c.id === id && c.default));
+      if (!this.savedCollections && list.length)
+        this.selectedCollections = list.filter(c => c.default !== undefined ? c.default : true).map(c => c.id);
     });
     // the suggestions follow the selection: with a saved choice they can be read at once, else after the defaults
     if (!this.savedCollections)
@@ -592,7 +596,8 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
     const fields = preset.fields ? [`${this.tr('Result fields ' + preset.fields.mode)}: ${preset.fields.paths.join(', ')}`] : [];
     const r = preset.result;
     const result = r && r.output !== 'documents' ? [`${this.tr('Aggregate output')}: ${this.tr('Aggregate output ' + r.output)}`] : r?.sortText ? [`${this.tr('Aggregate sort by')}: ${r.sortText}`] : [];
-    return [preset.label, ...preset.filters.map(describe), ...fields, ...result].join('\n');
+    const collections = preset.collections ? [`${this.tr('Search in')}: ${preset.collections.map(id => this.beopenAPI.collectionLabel(id)).join(', ')}`] : [];
+    return [preset.label, ...preset.filters.map(describe), ...fields, ...result, ...collections].join('\n');
   }
 
   /**
@@ -605,7 +610,10 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
       ? this.fieldsMode === preset.fields.mode && paths.join(',') === preset.fields.paths.join(',')
       : !paths.length;
     const sameResult = JSON.stringify(this.currentResultState()) === JSON.stringify(preset.result ?? QueryEngineComponent.resultState());
-    return sameFields && sameResult && this.lines.length === preset.filters.length && preset.filters.every((f, i) => {
+    // its collections: those of the button selected (those the Query-Engine has), no other
+    const wanted = preset.collections ? this.presetCollections(preset.collections) : undefined;
+    const sameCollections = !wanted || (wanted.length === this.selectedCollections.length && wanted.every(id => this.selectedCollections.includes(id)));
+    return sameFields && sameResult && sameCollections && this.lines.length === preset.filters.length && preset.filters.every((f, i) => {
       const l = this.lines[i];
       if (l.key !== f.key) return false;
       if (f.type === 'Exists' || f.type === 'Missing') return l.type === f.type;
@@ -629,7 +637,33 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
     this.fieldsPaths = preset.fields ? preset.fields.paths.join(', ') : '';
     // the output and the filter options of the button, or the defaults
     Object.assign(this, preset.result ?? QueryEngineComponent.resultState());
+    if (preset.collections)
+      this.selectPresetCollections(preset);
     this.refreshSnippet();
+  }
+
+  /** The collections of a ready search that the Query-Engine has (all of them until it has answered). */
+  private presetCollections(ids: string[]): string[] {
+    return this.collectionOptions.length ? ids.filter(id => this.collectionOptions.some(c => c.id === id)) : ids;
+  }
+
+  /**
+   * The collections of a ready search selected in "Search in", in the order of the pills; not remembered in the browser
+   * (the user's own choice stays the one saved). None of them in the Query-Engine: the selection unchanged, a warning.
+   */
+  private selectPresetCollections(preset: PresetSearch): void {
+    const ids = this.presetCollections(preset.collections!);
+    if (!ids.length) {
+      this.createToastr('warning', this.tr('Preset collections missing'), preset.collections!.join(', '));
+      return;
+    }
+    const order = this.collectionOptions.map(c => c.id);
+    const sorted = [...order.filter(id => ids.includes(id)), ...ids.filter(id => !order.includes(id))];
+    if (sorted.join(',') === this.selectedCollections.join(',')) return;
+    this.selectedCollections = sorted;
+    // the suggestions follow the collections
+    this.preloadSuggestions();
+    this.loadKeysWithValuesNotSuggested();
   }
 
   /** The output and filter options of the form, as a ready search sets them (see ResultState). */
@@ -704,6 +738,8 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
    * the fields of the results (see ResultFields); an unknown mode or no path: no fields; "group": "..." its group.
    * A group can also hold its searches: { "group": "...", "searches": [{ "label": ..., "filters": ... }, ...] }.
    * "result", "match", "sameElement": the output and the filter options (see resultState).
+   * "collections": ["orion"] (or "api, orion"): the collections it searches, selected in "Search in" by the button (not
+   * remembered as the user's choice); none: the ones selected. A group can give them to all its searches.
    * Entries without a label or without a filter with a key are left out; values are kept as text.
    */
   static readPresetSearches(setting: unknown): PresetSearch[] {
@@ -712,8 +748,10 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
     const groupOf = (v: any): string | undefined => typeof v === 'string' && v.trim() ? v.trim() : undefined;
     // a group with its searches: each one with that group
     const flat = setting.flatMap((entry: any) => Array.isArray(entry?.searches)
-      ? entry.searches.map((preset: any) => ({ ...preset, group: groupOf(entry.group) }))
+      ? entry.searches.map((preset: any) => ({ ...preset, group: groupOf(entry.group), collections: preset?.collections ?? entry.collections }))
       : [entry]);
+    const collectionsOf = (v: any): string[] => [...new Set((Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : [])
+      .filter((id: any) => typeof id === 'string').map((id: string) => id.trim()).filter((id: string) => id))] as string[];
     return flat
       .map((preset: any) => ({
         label: typeof preset?.label === 'string' ? preset.label.trim() : '',
@@ -741,6 +779,7 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
           .filter((f: PresetFilter | null): f is PresetFilter => !!f),
         ...QueryEngineComponent.readPresetFields(preset?.fields),
         ...(groupOf(preset?.group) ? { group: groupOf(preset.group) } : {}),
+        ...(collectionsOf(preset?.collections).length ? { collections: collectionsOf(preset.collections) } : {}),
         ...(preset?.result !== undefined || preset?.match !== undefined || preset?.sameElement !== undefined
           ? { result: QueryEngineComponent.resultState(preset.result, preset.match, preset.sameElement) } : {}),
       }))
@@ -830,8 +869,10 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
   private static readSelectedCollections(): string[] | null {
     try {
       const saved = JSON.parse(localStorage.getItem(QueryEngineComponent.COLLECTIONS_STORAGE_KEY) ?? 'null');
+      // any id (the other collections of the Query-Engine too, e.g. sql): the unknown ones are never searched
+      // (collectionsFor keeps only those the Query-Engine lists)
       if (Array.isArray(saved))
-        return QueryEngineComponent.ALL_COLLECTIONS.filter(id => saved.includes(id));
+        return [...new Set(saved.filter((id: unknown): id is string => typeof id === 'string' && !!id))];
     } catch {
       // not readable: as never chosen
     }
@@ -871,7 +912,9 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
     const selected = new Set(this.selectedCollections);
     if (selected.has(id)) selected.delete(id);
     else selected.add(id);
-    this.selectedCollections = QueryEngineComponent.ALL_COLLECTIONS.filter(c => selected.has(c));
+    // in the order of the Query-Engine (the pills), the ones it does not list (anymore) after them
+    const order = this.collectionOptions.map(c => c.id);
+    this.selectedCollections = [...order.filter(c => selected.has(c)), ...[...selected].filter(c => !order.includes(c))];
     try {
       localStorage.setItem(QueryEngineComponent.COLLECTIONS_STORAGE_KEY, JSON.stringify(this.selectedCollections));
     } catch {

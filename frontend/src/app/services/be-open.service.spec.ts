@@ -272,6 +272,8 @@ describe('collections', () => {
     expect(service().api.collectionLabel('orion')).toBe('Datapoints');
     expect(service({ beopenApiBaseUrl: 'http://be', collectionLabels: { orion: 'Eurostat' } }).api.collectionLabel('orion')).toBe('Eurostat');
     expect(service().api.collectionLabel('other')).toBe('other');
+    // the collections of the other connectors (declared in the Query-Engine config)
+    expect(['sql', 'cassandra', 'redis', 'mongodb', 'elasticsearch', 'kafka'].map(id => service().api.collectionLabel(id))).toEqual(['Databases', 'Cassandra', 'Redis', 'MongoDB', 'Elasticsearch', 'Kafka']);
   });
 });
 

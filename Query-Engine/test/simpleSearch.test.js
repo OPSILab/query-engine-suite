@@ -173,6 +173,54 @@ describe("APIs", () => {
     })
 })
 
+describe("APIs with a mapID", () => {
+    const mapper = () => {
+        Object.assign(config.authConfig, { idmHost: fake.url, authRealm: "test", clientId: "qe", username: "mapper-user", password: "pw" })
+        config.mapEndpoint = fake.url + "/api/map/transform"
+    }
+    const plain = extra => ({ name: "Plain", url: fake.url + "/plain", headers: oauth(), mapID: "places", ...extra })
+
+    test("default (mappedApis live): the answer as it is, the mapper never called", async () => {
+        mapper()
+        useApis(plain())
+        assert.deepEqual((await simpleSearch.searchLive("Rome")).map(r => r.raw), [{ city: "Rome", id: 1 }])
+        assert.equal(fake.callsTo("/api/map/transform").length, 0)
+        assert.equal(simpleSearch.apiSearchMode(plain()), "live")
+    })
+
+    test("api: { mappedApis: 'mapped' }: the objects the mapper makes of the answer, as the Source-Connector stores them", async () => {
+        mapper()
+        config.simpleSearchOptions.api = { enabled: true, mappedApis: "mapped" }
+        useApis(plain(), { name: "Unmapped", url: fake.url + "/single" })
+        const results = (await simpleSearch.searchLive("Rome")).sort((a, b) => a.name.localeCompare(b.name)) // searched in parallel
+        assert.deepEqual(results.map(r => [r.name, r.raw]), [["Plain", { id: "urn:1", place: "Rome", map: "places" }], ["Unmapped", { city: "Rome", single: true }]])
+        assert.deepEqual(results[0].record, { from: fake.url + "/plain", api: "Plain", mapID: "places" })
+        const [call] = fake.callsTo("/api/map/transform")
+        assert.deepEqual([call.headers.authorization, call.body.mapID, call.body.sourceData.length], ["Bearer kc-token", "places", 2])
+        assert.equal(simpleSearch.options().api, true)
+    })
+
+    test("an API chooses for itself (simpleSearch: 'live' / 'mapped'); { enabled: false } turns the APIs off; a mapper that fails: API_ERROR", async () => {
+        mapper()
+        config.simpleSearchOptions.api = { mappedApis: "mapped" }
+        useApis(plain({ simpleSearch: "live" }))
+        assert.deepEqual((await simpleSearch.searchLive("Rome")).map(r => r.raw), [{ city: "Rome", id: 1 }])
+        config.simpleSearchOptions.api = { mappedApis: "live" }
+        useApis(plain({ simpleSearch: "mapped" }))
+        assert.deepEqual((await simpleSearch.searchLive("Rome")).map(r => r.raw.id), ["urn:1"])
+
+        config.simpleSearchOptions.api = { enabled: false }
+        assert.deepEqual(codes(simpleSearch.limits()), ["API_DISABLED", "ORION_DISABLED"])
+        assert.deepEqual(await simpleSearch.searchLive("Rome"), [])
+
+        config.simpleSearchOptions.api = { mappedApis: "mapped" }
+        config.mapEndpoint = fake.url + "/fail"
+        const warnings = []
+        assert.deepEqual(await simpleSearch.searchLive("Rome", warnings), [])
+        assert.deepEqual(codes(warnings), ["API_ERROR"])
+    })
+})
+
 describe("Orion", () => {
     beforeEach(() => {
         useApis()

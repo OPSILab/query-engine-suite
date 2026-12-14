@@ -604,6 +604,41 @@ describe('collections ("Search in")', () => {
     expect(create().comp.selectedCollections).toEqual(['api']); // a new page starts from the remembered choice
   });
 
+  it('another collection of the Query-Engine (sql): its pill and label, selected by default, its choice remembered', async () => {
+    const withSql = { collections: [...COLLECTIONS.collections, { id: 'sql', advancedSearch: true, simpleSearch: false }], ...{} };
+    const { comp, http } = create({ backend: { collections: withSql, query: () => ({ results: [], hasMore: false, next: {} }) } });
+    await comp.ngOnInit();
+    await flush();
+    expect(comp.collectionOptions.map(c => [c.id, c.label])).toEqual([['api', 'Sources'], ['orion', 'Datapoints'], ['minio', 'MinIO'], ['sql', 'Databases']]);
+    expect(comp.collectionsFor('Advanced search')).toEqual(['api', 'orion', 'minio', 'sql']);
+    expect(comp.collectionsFor('Simple search')).toEqual(['api', 'minio']);
+    comp.toggleCollection('api');
+    comp.toggleCollection('orion');
+    comp.toggleCollection('minio');
+    expect(JSON.parse(localStorage.getItem('qe.selectedCollections')!)).toEqual(['sql']);
+    comp.minioQuery(true);
+    await flush();
+    expect(queries(http.requests).at(-1).collections).toEqual(['sql']);
+    // a new page: the saved sql kept; a Query-Engine that no longer lists it: not sent
+    const again = create({ backend: { collections: withSql } });
+    expect(again.comp.selectedCollections).toEqual(['sql']);
+    const without = create({ backend: { collections: COLLECTIONS } });
+    await without.comp.ngOnInit();
+    await flush();
+    expect(without.comp.collectionsFor('Advanced search')).toEqual([]);
+    // toggling keeps the order of the pills
+    without.comp.toggleCollection('minio');
+    without.comp.toggleCollection('api');
+    expect(without.comp.selectedCollections).toEqual(['api', 'minio', 'sql']);
+  });
+
+  it('never chosen: a Query-Engine with defaults that include another collection', async () => {
+    const withSql = { collections: [...COLLECTIONS.collections.map(c => ({ ...c, default: c.id === 'api' })), { id: 'sql', advancedSearch: true, simpleSearch: false, default: true }] };
+    const { comp } = create({ backend: { collections: withSql } });
+    await comp.ngOnInit();
+    expect(comp.selectedCollections).toEqual(['api', 'sql']);
+  });
+
   it('nothing selected for the mode: no query, buttons disabled', async () => {
     const { comp, http } = create({ backend: { collections: COLLECTIONS } });
     await comp.ngOnInit();
@@ -1421,6 +1456,49 @@ describe('the other filters, at least one filter, same element (Advanced search)
     comp.applyPresetSearch(presets[1]); // without match: back to the defaults
     expect([comp.output, comp.sortText, comp.matchAny, comp.sameElement, comp.statsBy]).toEqual(['documents', '-created, value', false, '', '']);
     expect(comp.presetTitle(presets[0])).toContain('1 ≤ value ≤ 9');
+  });
+
+  it('ready searches with "collections": selected by the button (not remembered), the queries and suggestions follow', async () => {
+    const presets = QueryEngineComponent.readPresetSearches([
+      { label: 'Orion only', collections: ['orion'], filters: [{ key: 'survey', value: 'tps00001' }] },
+      { label: 'Two', collections: 'minio, api,api', filters: [{ key: 'a', value: '1' }] },
+      { group: 'Eurostat', collections: ['orion'], searches: [{ label: 'In group', filters: [{ key: 'b', value: '2' }] }, { label: 'Own', collections: ['api'], filters: [{ key: 'c', value: '3' }] }] },
+      { label: 'Unknown', collections: ['nowhere'], filters: [{ key: 'd', value: '4' }] },
+      { label: 'None', filters: [{ key: 'e', value: '5' }] },
+    ]);
+    expect(presets.map(p => p.collections)).toEqual([['orion'], ['minio', 'api'], ['orion'], ['api'], ['nowhere'], undefined]);
+
+    const COLLECTIONS = { collections: [
+    { id: 'api', advancedSearch: true, simpleSearch: true },
+    { id: 'orion', advancedSearch: true, simpleSearch: false },
+    { id: 'minio', advancedSearch: true, simpleSearch: true },
+  ] };
+    const { comp, http, toast } = create({ backend: { collections: COLLECTIONS, query: () => ({ results: [], hasMore: false, next: {} }) } });
+    await comp.ngOnInit();
+    await flush();
+    expect(comp.selectedCollections).toEqual(['api', 'orion', 'minio']);
+    comp.applyPresetSearch(presets[0]);
+    expect(comp.selectedCollections).toEqual(['orion']);
+    expect(localStorage.getItem('qe.selectedCollections')).toBeNull(); // not the user's choice
+    expect(comp.isPresetActive(presets[0])).toBe(true);
+    expect(comp.presetTitle(presets[0])).toContain('Search in: Datapoints');
+    comp.minioQuery(false);
+    await flush();
+    expect(queries(http.requests).at(-1).collections).toEqual(['orion']);
+    expect(http.requests.filter(r => r.url.endsWith('/api/keys')).at(-1).options.params.get('collections')).toBe('orion');
+
+    comp.applyPresetSearch(presets[1]);
+    expect(comp.selectedCollections).toEqual(['api', 'minio']); // in the order of the pills
+    comp.toggleCollection('orion');
+    expect(comp.isPresetActive(presets[1])).toBe(false); // another collection selected
+    // none of its collections in the Query-Engine: the selection unchanged, a warning
+    comp.applyPresetSearch(presets[4]);
+    expect(comp.selectedCollections).toEqual(['api', 'orion', 'minio']);
+    expect(toast.show).toHaveBeenCalled();
+    // without collections: the selection as it is
+    comp.applyPresetSearch(presets[5]);
+    expect(comp.selectedCollections).toEqual(['api', 'orion', 'minio']);
+    expect(comp.isPresetActive(presets[5])).toBe(true);
   });
 });
 

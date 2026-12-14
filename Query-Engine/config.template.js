@@ -56,7 +56,7 @@ module.exports = {
   doNotSyncAtStart: false,
   upsertRecords: true,
   delays: 1,
-  queryAllowedExtensions: ["csv", "json", "geojson"],
+  queryAllowedExtensions: ["csv", "json", "geojson"], // also "parquet": the Parquet files (utils/parquetFiles.js)
   parseCompatibilityMode: 0,
   port: 3000,
   // One config.js for both services on the same machine: queryEnginePort is the port of the Query-Engine (it wins over port),
@@ -104,7 +104,8 @@ module.exports = {
     // onTopLevelFields: ["source", "sourceId", "fromUrl", "name", "datePolled"],
     // Collections searched by the requests without `collections` (clients older than the collections): Advanced
     // search, keys / values / entries suggestions, GraphQL sources. Default: what the old `sources` collection held,
-    // no datapoints. Ids: api, orion, minio. The Simple search does not read these collections.
+    // no datapoints. Ids: api, orion, minio and the others declared in `collections` (e.g. sql). The Simple search
+    // does not read these collections.
     defaultCollections: ["api", "minio"],
     // Advanced search, suggestions and GraphQL: MongoDB stops a query after this time (ms) and the request gets 504.
     // Generous: some legitimate queries are slow. 0: no limit.
@@ -129,6 +130,15 @@ module.exports = {
   // The MongoDB collections of the Source-Connector, one per connector: same values as in its config (only mongo /
   // toMongo / toPostgres are used here). The frontend lets the user choose which ones to search, and warns that the
   // SQL queries don't find the ones with toPostgres false (GET /api/collections).
+  // api, orion and minio are always there. The other connectors of the Source-Connector are searched only when
+  // declared here, with their collection (api/services/collections.js), e.g. the rows of external databases, of
+  // Cassandra tables, the keys and streams of Redis, the messages of Kafka topics:
+  //   sql: { mongo: "sql", toMongo: true, postgres: "sql_records", toPostgres: false },
+  //   cassandra: { mongo: "cassandra", toMongo: true, postgres: "cassandra_records", toPostgres: false },
+  //   redis: { mongo: "redis", toMongo: true, postgres: "redis_records", toPostgres: false },
+  //   mongodb: { mongo: "mongodb", toMongo: true, postgres: "mongodb_records", toPostgres: false },
+  //   elasticsearch: { mongo: "elasticsearch", toMongo: true, postgres: "elasticsearch_records", toPostgres: false },
+  //   kafka: { mongo: "kafka", toMongo: true, postgres: "kafka_records", toPostgres: false }
   collections: {
     api: { mongo: "sources", toMongo: true, postgres: "sources", toPostgres: true },
     orion: { mongo: "datapoints", toMongo: true, postgres: "datapoints", toPostgres: false },
@@ -156,14 +166,37 @@ module.exports = {
   // What is left out is reported to the frontend, which shows it as a warning.
   simpleSearchOptions: {
     minio: true,
-    api: true,
+    api: true,             // or { enabled: true, mappedApis: "live" | "mapped" }: the APIs with a mapID searched in their answer as it is (live, default) or mapped by the Data Model Mapper
     orion: false,          // every Orion entity points to a whole dataset, downloaded (and mapped, with a mapID) at every search
     maxPages: 20,          // pages read from a paginated API
     maxOrionEntities: 20,  // Orion entities downloaded per search
-    maxResults: 1000,      // results of the API / Orion sources
+    maxResults: 1000,      // results of the live sources (APIs, Orion, databases)
     timeout: 30000,        // ms, per request
-    minioConcurrency: 1    // MinIO files read at the same time (1-64; the results keep the order of the listing)
+    minioConcurrency: 1,   // MinIO files read at the same time (1-64; the results keep the order of the listing)
+    // the databases of sqlConnectorConfig / redisConnectorConfig / cassandraConnectorConfig / mongodbConnectorConfig /
+    // elasticsearchConnectorConfig / kafkaConnectorConfig (below), read live; their collection must be declared in
+    // `collections` too (sql, redis, cassandra, mongodb, elasticsearch, kafka)
+    sql: true,             // the database searches (LIKE on every column), at most maxResults rows per table
+    redis: true,           // the keys of the pattern / the latest entries of a stream, compared here
+    cassandra: false,      // every row read and compared here (no LIKE in Cassandra): heavy, off by default
+    mongodb: false,        // the documents read and compared here (no search in every field): off by default
+    elasticsearch: true,   // the index searches (full text, and *value*), at most maxResults hits per index
+    kafka: false,          // the latest messages of each partition, compared here (a consumer group of its own at every search): off by default
+    maxRedisKeys: 10000,      // keys read per Redis pattern
+    maxStreamEntries: 1000,   // latest entries read per Redis stream
+    maxCassandraRows: 10000,  // rows read per Cassandra table
+    maxMongoDocs: 10000,      // documents read per MongoDB source
+    maxKafkaMessages: 1000    // latest messages read per partition of a Kafka topic
   },
+  // The databases of the Source-Connector, as in its config (the same blocks: one config.js can serve both): the
+  // Simple search reads them live. Only the tables / sources and their connections are used here; a table or source
+  // with simpleSearch: false is not searched. Use database users that can only read.
+  sqlConnectorConfig: { tables: [] },
+  cassandraConnectorConfig: { tables: [] },
+  redisConnectorConfig: { sources: [] },
+  mongodbConnectorConfig: { sources: [] },
+  elasticsearchConnectorConfig: { indices: [] },
+  kafkaConnectorConfig: { topics: [] },
   apiConnectorConfig: {
     upsertRecords: false,
     pollInterval: 1000 * 60 * 60 * 24/*,

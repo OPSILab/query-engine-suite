@@ -13,3 +13,6 @@ Source-Connector/config.smartera.js
 common/config.js
 common/secrets.js
 .env
+# backups and checks of the guided setup (setup/)
+*.bak-*
+*.setup-check-*.js

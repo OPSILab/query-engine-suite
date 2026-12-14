@@ -273,6 +273,42 @@ describe("collections", () => {
         assert.deepEqual(names((await search({ kind: "item" }, { collections: ["orion"] })).body), [])
     })
 
+    test("another connector declared in config.collections (sql): searched, listed, its own default; undeclared: 400", async () => {
+        const declare = () => { config.collections.sql = { mongo: "sqlrows", toMongo: true, toPostgres: false } }
+        declare()
+        const collections = load("api/services/collections.js")
+        await collections.collectionModel("sql").collection.deleteMany({})
+        await collections.collectionModel("sql").collection.insertMany([
+            { source: "postgres://db.example:5432/city/public.events", sourceId: 1, kind: "item", n: 200 },
+            { source: "mysql://db.example:3306/shop/orders", sourceId: 7, kind: "order", n: 300 }
+        ])
+        const found = (await search({ kind: "item" }, { collections: ["sql"] })).body
+        assert.deepEqual(found.map(r => [r.n, r._collection]), [[200, "sql"]])
+        const all = (await search({ kind: "item" }, { collections: ["api", "orion", "minio", "sql"] })).body
+        assert.deepEqual([...new Set(all.map(r => r._collection))].sort(), ["api", "orion", "sql"])
+        // pages: its own skip
+        const page = (await search({ kind: "item" }, { page: { limit: 3, skip: { sql: 0, api: 6 } }, collections: ["api", "sql"] })).body
+        assert.deepEqual(page.results.map(r => r.n).sort(), [200, 6])
+        // GET /collections: after the three; sql in the Simple search (read live) unless simpleSearchOptions.sql false
+        const listed = async () => (await (await fetch(`${baseUrl}/collections`)).json()).collections.map(c => [c.id, c.advancedSearch, c.simpleSearch])
+        assert.deepEqual(await listed(), [["api", true, true], ["orion", true, false], ["minio", true, true], ["sql", true, true]])
+        config.simpleSearchOptions.sql = false
+        config.collections.other = { mongo: "others" } // no Simple search for it
+        assert.deepEqual((await listed()).slice(3), [["sql", true, false], ["other", true, false]])
+        delete config.collections.other
+        config.queryOptions.defaultCollections = ["sql"]
+        assert.deepEqual((await search({ kind: "order" })).body.map(r => r.n), [300])
+        assert.ok((await (await fetch(`${baseUrl}/collections`)).json()).collections.find(c => c.id == "sql").default)
+        // not declared (or without a mongo name, or a bad id): unknown
+        resetConfig()
+        Object.assign(config.authConfig, { disableAuth: true })
+        assert.equal((await search({ kind: "item" }, { collections: ["sql"] })).status, 400)
+        config.collections.sql = { toMongo: true }
+        config.collections["bad-id"] = { mongo: "x" }
+        assert.equal((await search({ kind: "item" }, { collections: ["sql"] })).status, 400)
+        assert.deepEqual((await (await fetch(`${baseUrl}/collections`)).json()).collections.map(c => c.id), ["api", "orion", "minio"])
+    })
+
     test("fileInfo only on MinIO files", async () => {
         const [item] = (await search({ name: "Item 1" })).body
         assert.equal(item.fileType, undefined)
