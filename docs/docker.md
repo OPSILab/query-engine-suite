@@ -32,5 +32,7 @@ docker compose up -d
   on the port of the Source-Connector: `sourceConnectorPort` if set, else `port` (as published by Docker).
 - The Data Model Mapper has `sessionLocation.filesystem` or `sessionLocation.mongo` set to `true`.
 - Run a single Source-Connector instance: the [Orion queue](orion-notifications.html#the-queue) is in memory.
+- A frontend image without a mounted `config.json` (e.g. the demo of Docker Hub): its urls with `CONFIG_OVERRIDES`
+  and its path with `BASE_HREF`, environment variables of the container ([frontend](frontend.html#settings-of-a-deployment-as-environment-variables-docker)).
 - Tables of Snowflake or BigQuery: their drivers are not in the images; build them with `SQL_DRIVERS` (in the `.env`
   next to `docker-compose.yml`, e.g. `SQL_DRIVERS=snowflake-sdk`), see the [SQL connector](sql-connector.html).
