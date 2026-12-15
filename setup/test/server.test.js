@@ -12,7 +12,7 @@ const root = fs.mkdtempSync(path.join(os.tmpdir(), "qes-setup-server-"))
 let server, base, quit = 0
 
 before(async () => {
-    for (const [dir, file] of [["Source-Connector", "config.template.js"], ["Query-Engine", "config.template.js"], ["frontend", "config.template.json"]]) {
+    for (const [dir, file] of [["Source-Connector", "config.template.js"], ["Query-Engine", "config.template.js"], ["frontend/src/assets", "config.template.json"]]) {
         fs.mkdirSync(path.join(root, dir), { recursive: true })
         fs.copyFileSync(path.join(REPO, dir, file), path.join(root, dir, file))
     }

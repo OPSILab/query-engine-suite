@@ -29,13 +29,27 @@ export class ConfigService {
 
   constructor(private readonly http: HttpClient) { }
 
-  init(endpoint: string = './assets/config.json'): Promise<any> {
-    return new Promise<any>((resolve, reject) => {
-      this.http.get(endpoint).subscribe({
-        next: (res: any) => resolve(this.settings = res),
-        error: () => reject('Endpoint unreachable!'),
-      });
+  /** True when assets/config.json is missing and the settings are those of assets/config.template.json. */
+  fromTemplate = false;
+
+  /**
+   * Loads the settings from `endpoint`; when it can not be loaded (a new installation, where config.json is not made
+   * yet) from `fallback`, the template, so that the app opens (its welcome page points to the guided setup).
+   */
+  init(endpoint: string = './assets/config.json', fallback: string | null = './assets/config.template.json'): Promise<any> {
+    const load = (url: string) => new Promise<any>((resolve, reject) => {
+      this.http.get(url).subscribe({ next: resolve, error: reject });
     });
+    return load(endpoint).then(
+      (res: any) => this.settings = res,
+      () => {
+        if (!fallback) throw 'Endpoint unreachable!';
+        return load(fallback).then((res: any) => {
+          console.warn(`${endpoint} not found: the settings of ${fallback} are used (make config.json with the guided setup, or from the template)`);
+          this.fromTemplate = true;
+          return this.settings = res;
+        }, () => { throw 'Endpoint unreachable!'; });
+      });
   }
 
   getSettings(key?: string | string[], defaultValue?: any): any {
@@ -68,5 +82,5 @@ export class ConfigService {
  * which is why inject() works here.)
  */
 export const CONFIG_PROVIDERS: EnvironmentProviders[] = [
-  provideAppInitializer(() => inject(ConfigService).init('./assets/config.json')),
+  provideAppInitializer(() => inject(ConfigService).init('./assets/config.json', './assets/config.template.json')),
 ];

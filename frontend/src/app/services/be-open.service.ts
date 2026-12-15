@@ -259,7 +259,12 @@ export class BeopenAPIService {
   /** Warnings sent with the response of a query (see QueryWarning). */
   readonly queryWarnings$ = new Subject<QueryWarning[]>();
 
-  private apiBaseUrl: string;
+  /**
+   * config.json "userInfoBaseUrl": the base url of the user API (GET {userInfoBaseUrl}/api/user, e.g. the BeOpen
+   * dashboard); "beopenApiBaseUrl", its old name, is read too (the configurations of the BeOpen project). Empty: no
+   * such API, the user is read from the token.
+   */
+  readonly userInfoBaseUrl: string;
   queryEngineBaseUrl: string;
   /**
    * Apollo's endpoint on the Query-Engine. Mounted at the app root
@@ -282,7 +287,9 @@ export class BeopenAPIService {
   aggregationTypes: AggregateType[] = [];
 
   constructor(private http: HttpClient, private configService: ConfigService) {
-    this.apiBaseUrl = this.configService.getSettings("beopenApiBaseUrl");
+    this.userInfoBaseUrl = this.configService.getSettings("userInfoBaseUrl", "") ||
+      this.configService.getSettings("beopenApiBaseUrl", "");
+    // beopenApiBaseUrl, the old name, also as the Query-Engine when queryEngineBaseUrl is missing (BeOpen project)
     this.queryEngineBaseUrl =
       this.configService.getSettings().queryEngineBaseUrl ||
       this.configService.getSettings().beopenApiBaseUrl;
@@ -304,7 +311,7 @@ export class BeopenAPIService {
   }
 
   public getUser(): Observable<BeopenUser> {
-    return this.http.get<BeopenUser>(`${this.apiBaseUrl}/api/user`);
+    return this.http.get<BeopenUser>(`${this.userInfoBaseUrl}/api/user`);
   }
 
   public minioQuery(

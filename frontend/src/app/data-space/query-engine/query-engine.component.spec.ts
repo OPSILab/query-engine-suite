@@ -90,6 +90,17 @@ describe('the current user', () => {
     expect(toast.show).not.toHaveBeenCalled();
   });
 
+  it('the user API: {userInfoBaseUrl}/api/user, else {beopenApiBaseUrl}/api/user (old name); neither: from the token', () => {
+    const apiUser = (settings: any) => {
+      const { comp, http } = create({ settings: { beopenApiBaseUrl: undefined, ...settings }, token: jwt({ email: 'anna@demetrix.it' }) });
+      comp.getUser();
+      return { asked: http.requests.filter(r => /\/api\/user$/.test(r.url)).map(r => r.url), email: comp.email };
+    };
+    expect(apiUser({ userInfoBaseUrl: 'http://users', beopenApiBaseUrl: 'http://be' }).asked).toEqual(['http://users/api/user']);
+    expect(apiUser({ beopenApiBaseUrl: 'http://be' }).asked).toEqual(['http://be/api/user']);
+    expect(apiUser({})).toEqual({ asked: [], email: 'anna@demetrix.it' });
+  });
+
   it('userFromToken: unreadable tokens give no user; non ASCII claims decoded', () => {
     for (const token of [undefined, '', 'abc', 'a.%%%.c', 'a.' + b64('x') + '.c'])
       expect(QueryEngineComponent.userFromToken(token)).toBeUndefined();

@@ -7,9 +7,9 @@
   "fontScale": 1.5,
   "enableAuthentication": true,
   "authNotRequired": false,
-  "userFromToken": false,
+  "userFromToken": true,
   "dashboardBaseURL": "http://localhost:4300",
-  "beopenApiBaseUrl": "http://localhost:4300",
+  "userInfoBaseUrl": "",
   "queryEngineBaseUrl": "http://localhost:3001",
   "sourceConnectorBaseUrl": "http://localhost:3000",
   "collectionLabels": {

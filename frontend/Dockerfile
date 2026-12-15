@@ -69,4 +69,9 @@ RUN sed -i 's/\r$//' /docker-entrypoint.d/40-runtime-config.sh && chmod 755 /doc
 # need to move with it.
 COPY --from=builder /app/dist /usr/share/nginx/html
 
+# config.json is not in the repository (each installation has its own, mounted by docker-compose.yml) nor in the
+# build context (.dockerignore): the image gets the template as its config.json, so that it opens anyway (on the
+# welcome page) and CONFIG_OVERRIDES has a file to change
+RUN [ -f /usr/share/nginx/html/assets/config.json ] || cp /usr/share/nginx/html/assets/config.template.json /usr/share/nginx/html/assets/config.json
+
 EXPOSE 80

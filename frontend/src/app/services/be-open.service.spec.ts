@@ -39,6 +39,14 @@ describe('definedHeaders', () => {
 });
 
 describe('endpoints from config', () => {
+  it('userInfoBaseUrl, else beopenApiBaseUrl (its old name), else none: the base of /api/user', () => {
+    expect(service({ userInfoBaseUrl: 'http://users', beopenApiBaseUrl: 'http://be', queryEngineBaseUrl: 'http://qe' }).api.userInfoBaseUrl).toBe('http://users');
+    expect(service({ beopenApiBaseUrl: 'http://be', queryEngineBaseUrl: 'http://qe' }).api.userInfoBaseUrl).toBe('http://be');
+    expect(service({ queryEngineBaseUrl: 'http://qe' }).api.userInfoBaseUrl).toBe('');
+    // userInfoBaseUrl is not the Query-Engine
+    expect(service({ userInfoBaseUrl: 'http://users' }).api.queryEngineBaseUrl).toBeUndefined();
+  });
+
   it('queryEngineBaseUrl, falling back to beopenApiBaseUrl; graphqlUrl overrides /graphql', () => {
     expect(service().api.graphqlEndpoint).toBe('http://qe/graphql');
     expect(service({ beopenApiBaseUrl: 'http://be' }).api.queryEngineBaseUrl).toBe('http://be');

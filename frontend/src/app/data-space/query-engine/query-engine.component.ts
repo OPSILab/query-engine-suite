@@ -982,10 +982,11 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
   /**
    * The current user (beopenUser, email). config.json "userFromToken": true (a standalone frontend, without the
    * dashboard): read from the access token of the login, no request - nobody logged in is not an error. Otherwise
-   * (default, next to the dashboard) GET {beopenApiBaseUrl}/api/user, a toast when it fails.
+   * (next to the dashboard) GET {userInfoBaseUrl}/api/user (or beopenApiBaseUrl, its old name), a toast when it
+   * fails. Without a userInfoBaseUrl there is no such API: the user is read from the token as well.
    */
   getUser() {
-    if (this.configService.getSettings('userFromToken', false)) {
+    if (this.configService.getSettings('userFromToken', false) || !this.beopenAPI.userInfoBaseUrl) {
       this.auth.accessToken().pipe(take(1)).subscribe({
         next: (token: string | null) => {
           const user = QueryEngineComponent.userFromToken(token);

@@ -29,8 +29,25 @@ describe('ConfigService', () => {
     expect(() => service.getSettings('missing')).toThrow(/missing/);
   });
 
-  it('init rejects when the file can not be loaded', async () => {
+  it('init rejects when neither the file nor the template can be loaded', async () => {
     const service = new ConfigService({ get: () => throwError(() => new Error('404')) } as any);
     await expect(service.init()).rejects.toBe('Endpoint unreachable!');
+    await expect(service.init('./assets/config.json', null)).rejects.toBe('Endpoint unreachable!');
+  });
+
+  it('config.json missing (a new installation): the settings of the template', async () => {
+    const warn = console.warn;
+    console.warn = () => { };
+    try {
+      const asked: string[] = [];
+      const http: any = { get: (url: string) => { asked.push(url); return url.endsWith('config.json') ? throwError(() => new Error('404')) : of({ setup: { enabled: true } }); } };
+      const service = new ConfigService(http);
+      await service.init();
+      expect(asked).toEqual(['./assets/config.json', './assets/config.template.json']);
+      expect(service.getSettings('setup.enabled')).toBe(true);
+      expect(service.fromTemplate).toBe(true);
+    } finally {
+      console.warn = warn;
+    }
   });
 });

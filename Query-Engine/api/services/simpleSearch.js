@@ -5,8 +5,8 @@
 // Nothing here reads or writes the MongoDB / PostgreSQL of the suite.
 //
 // config.simpleSearchOptions (see config.template.js):
-//   minio / api / orion      which sources are searched (orion is off by default: every entity points to a whole
-//                            dataset, downloaded - and mapped, with a mapID - at every search)
+//   minio / api / orion      which sources are searched (orion is off by default: its entities are metadata, every
+//                            search downloads the data they refer to - and maps them, with a mapID - however large)
 //   sql / redis / cassandra / mongodb / elasticsearch / kafka   the tables, sources, indices and topics of
 //                            sqlConnectorConfig / redisConnectorConfig / cassandraConnectorConfig / mongodbConnectorConfig /
 //                            elasticsearchConnectorConfig / kafkaConnectorConfig (cassandra, mongodb and kafka off by

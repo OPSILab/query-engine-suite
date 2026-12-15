@@ -4,3 +4,5 @@
 /.angular
 /out-tsc
 npm-debug.log
+# the settings of each installation (made by the guided setup or from src/assets/config.template.json)
+/src/assets/config.json

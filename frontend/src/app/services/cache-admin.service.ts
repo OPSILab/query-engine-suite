@@ -43,6 +43,7 @@ export class CacheAdminService {
 
   private get base(): string {
     const settings = this.config.getSettings();
+    // beopenApiBaseUrl: the old name, read for the configurations of the BeOpen project
     return `${settings.queryEngineBaseUrl || settings.beopenApiBaseUrl}/api`;
   }
 

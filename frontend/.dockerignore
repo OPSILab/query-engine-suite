@@ -8,3 +8,5 @@ docker-compose.yml
 .dockerignore
 local.md
 README.md
+# the config.json of this installation never goes in an image (the image has the template)
+src/assets/config.json

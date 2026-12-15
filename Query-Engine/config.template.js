@@ -167,7 +167,7 @@ module.exports = {
   simpleSearchOptions: {
     minio: true,
     api: true,             // or { enabled: true, mappedApis: "live" | "mapped" }: the APIs with a mapID searched in their answer as it is (live, default) or mapped by the Data Model Mapper
-    orion: false,          // every Orion entity points to a whole dataset, downloaded (and mapped, with a mapID) at every search
+    orion: false,          // the Orion entities are metadata: every search downloads the data they refer to (mapped, with a mapID); the time depends on their size
     maxPages: 20,          // pages read from a paginated API
     maxOrionEntities: 20,  // Orion entities downloaded per search
     maxResults: 1000,      // results of the live sources (APIs, Orion, databases)
