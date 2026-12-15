@@ -60,7 +60,7 @@ before **Save**.
 |---|---|
 | `Source-Connector/config.js` | made from `config.template.js` when it does not exist |
 | `Query-Engine/config.js` | the same |
-| `frontend/src/assets/config.json` | made from `frontend/config.template.json`; the `docker-compose.yml` of the frontend mounts it in the container |
+| `frontend/src/assets/config.json` | made from `frontend/src/assets/config.template.json`; the `docker-compose.yml` of the frontend mounts it in the container |
 
 - **Only what changes.** A `config.js` is read as JavaScript, never run, and only the text of the values changed is
   replaced (a new key is added after the last one of its object): comments, order, functions (`condition`,

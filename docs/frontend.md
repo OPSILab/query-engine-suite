@@ -5,8 +5,13 @@ title: Frontend
 
 # Frontend
 
-The Angular app of the Data Space. It reads its settings from `assets/config.json` at startup (template:
-`frontend/config.template.json`); development notes are in `frontend/local.md`.
+The Angular app of the Data Space. It reads its settings from `assets/config.json` at startup, i.e.
+`frontend/src/assets/config.json`, next to its template `config.template.json`. `config.json` is not in the repository
+(`.gitignore`): each installation makes its own, with the [guided setup](setup.html) or by copying the template.
+Without it the app reads the template (a warning in the console): a new installation opens on the welcome page. The
+Docker image never takes a `config.json` of the folder it is built from (`.dockerignore`): it has the template as
+its `config.json`, replaced by the one mounted by `docker-compose.yml` or changed by `CONFIG_OVERRIDES`.
+Development notes are in `frontend/local.md`.
 
 ## Pages
 
@@ -182,9 +187,11 @@ These settings change only the frontend. What a backend answers without a token 
 (see [Authentication](authentication.html#backends-with-authentication-disabled)). For example, with the frontend in
 *optional* mode and the Query-Engine requiring a token, a user who did not log in gets 401 from the queries.
 
-**The current user.** By default the frontend asks `{beopenApiBaseUrl}/api/user` (the dashboard it used to live in),
-and shows "Could not load the current user" when that fails. A standalone frontend sets `"userFromToken": true`: the
-user (e-mail, name) is read from the claims of the access token, with no request.
+**The current user.** With `"userFromToken": true` (the template) the user (e-mail, name) is read from the claims of
+the access token, with no request. Otherwise the frontend asks `{userInfoBaseUrl}/api/user` (e.g. the BeOpen
+dashboard) and shows "Could not load the current user" when that fails; without `userInfoBaseUrl` it reads the token
+as well. `beopenApiBaseUrl`, the old name of `userInfoBaseUrl`, is still read (the configurations of the BeOpen
+project), also as the Query-Engine when `queryEngineBaseUrl` is missing.
 
 **The login.** Authorization code flow with PKCE (`angular-auth-oidc-client`), the client id of
 `environment.keycloak.client_id`. In Keycloak the client is public, with valid redirect URI
@@ -201,10 +208,10 @@ ends, the next page that needs the login goes back to Keycloak. Logout ends the 
 | `queryEngineBaseUrl` | base url of the Query-Engine |
 | `graphqlUrl` | GraphQL endpoint, when it is not `{queryEngineBaseUrl}/graphql` (e.g. behind a proxy) |
 | `sourceConnectorBaseUrl` | base url of the Source-Connector (Source connector page) |
-| `beopenApiBaseUrl` | base url of `/api/user`; also used for the Query-Engine when `queryEngineBaseUrl` is missing |
+| `userInfoBaseUrl` | base url of the user API, `{userInfoBaseUrl}/api/user` (e.g. the BeOpen dashboard); empty: the user from the token. Its old name `beopenApiBaseUrl` is still read, also as the Query-Engine when `queryEngineBaseUrl` is missing |
 | `dashboardBaseURL` | public url of the frontend: Keycloak redirects back to `{dashboardBaseURL}/keycloak-auth/callback` |
 | `enableAuthentication`, `authNotRequired` | login modes, above |
-| `userFromToken` | read the user from the token instead of `/api/user` |
+| `userFromToken` | read the user from the token instead of `/api/user` (`true` in the template) |
 | `keycloak.baseURL` | OIDC endpoint of the realm: `https://<host>/auth/realms/<realm>/protocol/openid-connect` (`/auth` only if your Keycloak has that path) |
 | `keycloak.issuer` | only when the tokens carry another issuer than the realm url of `baseURL` (Keycloak reached through another host name) |
 | `defaultTheme` | `light`, `dark` or `system`, until the user chooses |

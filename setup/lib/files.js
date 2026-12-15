@@ -1,7 +1,7 @@
 // The files the wizard configures, under the folder of the suite (root):
 //   sc  Source-Connector/config.js       (template Source-Connector/config.template.js)
 //   qe  Query-Engine/config.js           (template Query-Engine/config.template.js)
-//   fe  frontend/src/assets/config.json  (template frontend/config.template.json; the docker-compose of the frontend
+//   fe  frontend/src/assets/config.json  (template frontend/src/assets/config.template.json; the docker-compose of the frontend
 //                                         mounts it in the container)
 // A config.js that is only `module.exports = require("../common/config.js")` is followed: when both point to the same
 // file the configuration is shared (layout "shared": one file, the ports as sourceConnectorPort / queryEnginePort).
@@ -19,7 +19,7 @@ const configFile = require("./configFile")
 const FILES = {
     sc: { name: "Source-Connector", file: "Source-Connector/config.js", template: "Source-Connector/config.template.js", kind: "js" },
     qe: { name: "Query-Engine", file: "Query-Engine/config.js", template: "Query-Engine/config.template.js", kind: "js" },
-    fe: { name: "Frontend", file: "frontend/src/assets/config.json", template: "frontend/config.template.json", kind: "json" }
+    fe: { name: "Frontend", file: "frontend/src/assets/config.json", template: "frontend/src/assets/config.template.json", kind: "json" }
 }
 
 const read = file => fs.readFileSync(file, "utf8")

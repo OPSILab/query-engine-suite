@@ -10,10 +10,10 @@ single page. It is made of three parts, plus an external service:
 
 | Part | What it does |
 |---|---|
-| **Source-Connector** | Collects the data: files uploaded to MinIO, Orion datasets (through the Data Model Mapper), external APIs, tables of external databases, Cassandra, Redis, other MongoDB servers, Elasticsearch / OpenSearch, Kafka topics (Debezium too). Writes them to MongoDB and PostgreSQL, and logs every HTTP request it makes. |
+| **Source-Connector** | Collects the data: files uploaded to MinIO, the data referenced by the Orion metadata (`DistributionDCAT-AP` entities: downloaded, and mapped by the Data Model Mapper when they have a map), external APIs, tables of external databases, Cassandra, Redis, other MongoDB servers, Elasticsearch / OpenSearch, Kafka topics (Debezium too). Writes them to MongoDB and PostgreSQL, and logs every HTTP request it makes. |
 | **Query-Engine** | Answers the queries: Simple search, Advanced search, SQL, GraphQL. Keeps the cache of the GraphQL datapoints queries and serves the status log. |
 | **Frontend** | The Angular app: the query page, the status log, and the management pages of the Source-Connector and of the cache. |
-| Data Model Mapper (separate repository) | Maps or parses the Orion datasets for the Source-Connector, streaming the result part by part. |
+| Data Model Mapper (separate repository) | Maps or parses for the Source-Connector the data the Orion metadata refer to (and those of the APIs with a `mapID`), streaming the result part by part. |
 
 **First installation:** double click `setup.cmd` (Windows) or run `./setup.sh` (Linux, macOS) in the folder of the
 suite: the [guided setup](setup.html) opens in the browser and writes the configuration of the backends and of the

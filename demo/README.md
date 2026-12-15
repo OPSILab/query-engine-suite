@@ -35,7 +35,7 @@ variables below.
 to `docker-compose.hub.yml` (`.env` is in `.gitignore`; copy `.env.example`):
 
 ```bash
-DEMO_CONFIG_OVERRIDES='{"dashboardBaseURL": "https://example.org/query-engine-frontend-demo", "queryEngineBaseUrl": "https://example.org/query-engine-demo", "beopenApiBaseUrl": "https://example.org/query-engine-demo"}'
+DEMO_CONFIG_OVERRIDES='{"dashboardBaseURL": "https://example.org/query-engine-frontend-demo", "queryEngineBaseUrl": "https://example.org/query-engine-demo"}'
 DEMO_BASE_HREF=/query-engine-frontend-demo/
 ```
 
@@ -58,8 +58,8 @@ change of the `.env` applies it; its log says what was changed (`40-runtime-conf
 | `frontend/query-examples.json` | examples of the GraphQL editor on the demo data |
 
 Ports (localhost only): **4400** frontend, **3401** Query-Engine, **27417** MongoDB (Compass / mongosh:
-`mongodb://localhost:27417/QueryEngineDemo`). Changing the Query-Engine port: also `queryEngineBaseUrl` and
-`beopenApiBaseUrl` in `frontend/config.json`. `config.json` and `query-examples.json` are read when the page is opened:
+`mongodb://localhost:27417/QueryEngineDemo`). Changing the Query-Engine port: also `queryEngineBaseUrl` in
+`frontend/config.json`. `config.json` and `query-examples.json` are read when the page is opened:
 edit them and reload, no rebuild. The mock data is reloaded only with `down -v`.
 
 ## The mock data

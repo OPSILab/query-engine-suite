@@ -22,6 +22,13 @@ Source-Connector. Every endpoint is under `/api` (`basePath` in the configuratio
 What is left out of a search (a source disabled by the configuration, an API that did not answer, results cut) is
 reported in the `X-Query-Warnings` response header (URI-encoded JSON) and shown by the frontend as a warning.
 
+The live Simple search asks the sources at every search, so its time depends on how many sources are on and on how
+much data they give, whatever their kind (a large file on MinIO weighs as much as a large dataset elsewhere). Orion is
+a case of its own only in what it holds: its entities are metadata (`DistributionDCAT-AP`) with the url of the data,
+so a search downloads the data each entity refers to (at most `maxOrionEntities` of them) and, with a map, has them
+mapped by the Data Model Mapper first: a step more, as long as those data are large. That is why
+`simpleSearchOptions.orion` is off by default.
+
 ### Simple search on the APIs with a mapID
 
 The Source-Connector stores the answer of an [API with a mapID](source-connector.html#apis-mapped-by-the-data-model-mapper)

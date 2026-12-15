@@ -17,7 +17,8 @@ function suite() {
         fs.mkdirSync(path.join(root, dir), { recursive: true })
     fs.copyFileSync(path.join(REPO, "Source-Connector/config.template.js"), path.join(root, "Source-Connector/config.template.js"))
     fs.copyFileSync(path.join(REPO, "Query-Engine/config.template.js"), path.join(root, "Query-Engine/config.template.js"))
-    fs.copyFileSync(path.join(REPO, "frontend/config.template.json"), path.join(root, "frontend/config.template.json"))
+    fs.mkdirSync(path.join(root, "frontend/src/assets"), { recursive: true })
+    fs.copyFileSync(path.join(REPO, "frontend/src/assets/config.template.json"), path.join(root, "frontend/src/assets/config.template.json"))
 }
 const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), text) }
 const read = file => fs.readFileSync(path.join(root, file), "utf8")

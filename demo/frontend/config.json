@@ -6,7 +6,6 @@
   "userFromToken": true,
   "dashboardBaseURL": "http://localhost:4400",
   "queryEngineBaseUrl": "http://localhost:3401",
-  "beopenApiBaseUrl": "http://localhost:3401",
   "sourceConnectorBaseUrl": "http://localhost:3402",
   "collectionLabels": {
     "api": "Sources",
