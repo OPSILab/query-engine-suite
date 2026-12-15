@@ -54,7 +54,9 @@ describe("loadState", () => {
             qe: [{ path: ["managementSecret"], value: "s3" }]
         })
         assert.equal(written.length, 1)
-        assert.match(written[0].backup, /^common\/config\.js\.bak-\d{8}-\d{6}$/)
+        assert.match(written[0].backup, /^setup\/backups\/\d{8}-\d{6}\/common\/config\.js$/)
+        assert.equal(read(written[0].backup), 'const secrets = require("./secrets.js")\nmodule.exports = {\n  mongo: secrets.mongo, // from the secrets\n  sourceConnectorPort: 3000,\n  queryEnginePort: 3001\n}\n') // the old text
+        assert.equal(fs.readdirSync(path.join(root, "common")).filter(name => name != "config.js" && name != "secrets.js").length, 0) // nothing else next to it
         assert.equal(read("common/config.js"), 'const secrets = require("./secrets.js")\nmodule.exports = {\n  mongo: secrets.mongo, // from the secrets\n  sourceConnectorPort: 3000,\n  queryEnginePort: 3002,\n  managementSecret: "s3"\n}\n')
         assert.equal(read("Source-Connector/config.js"), 'module.exports = require("../common/config.js");\n') // untouched
         assert.throws(() => files.save(root, { sc: [{ path: ["port"], value: 1 }], qe: [{ path: ["port"], value: 2 }] }), /two different values for port/)

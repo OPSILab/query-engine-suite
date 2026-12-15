@@ -13,6 +13,13 @@
 (function () {
     const L = (it, en) => ({ it, en })
     const both = (...path) => [["sc", ...path], ["qe", ...path]]
+    const LOGIN_OPTIONS = [
+        { value: "none", label: L("Nessun login (rete interna, prove)", "No login (internal network, trials)") },
+        { value: "required", label: L("Login obbligatorio", "Login required") },
+        { value: "optional", label: L("Login facoltativo (i dati pubblici anche senza)", "Optional login (the public data without it too)") }]
+    const BACKEND_AUTH = [
+        { value: false, label: L("Verifica il token (login obbligatorio) - disableAuth: false", "Verifies the token (login required) - disableAuth: false") },
+        { value: true, label: L("Nessuna verifica (nessun login, o facoltativo) - disableAuth: true", "No verification (no login, or optional) - disableAuth: true") }]
 
     const CONNECTORS = [
         { id: "minio", flag: "minioConnector", label: L("File su MinIO (JSON, CSV, GeoJSON, Parquet)", "MinIO files (JSON, CSV, GeoJSON, Parquet)") },
@@ -245,11 +252,18 @@
             intro: L("Chi può usare la suite. Senza login chiunque raggiunga gli indirizzi vede i dati pubblici; con il login serve un server Keycloak.",
                 "Who can use the suite. Without login anyone reaching the addresses sees the public data; the login needs a Keycloak server."),
             fields: [
-                { id: "authMode", type: "select", label: L("Login", "Login"), options: [
-                    { value: "none", label: L("Nessun login (rete interna, prove)", "No login (internal network, trials)") },
-                    { value: "required", label: L("Login obbligatorio", "Login required") },
-                    { value: "optional", label: L("Login facoltativo (i dati pubblici anche senza)", "Optional login (the public data without it too)") }],
+                { id: "authMode", type: "select", label: L("Login", "Login"), options: LOGIN_OPTIONS,
                     read: s => s.get("fe", "enableAuthentication") === false ? "none" : s.get("fe", "authNotRequired") === true ? "optional" : "required",
+                    // the same setting in each file ("Per file"): the frontend as above, the backends as disableAuth
+                    parts: [
+                        { file: "fe", key: "login", type: "select", options: LOGIN_OPTIONS,
+                            read: s => s.get("fe", "enableAuthentication") === false ? "none" : s.get("fe", "authNotRequired") === true ? "optional" : "required",
+                            write: value => [{ path: ["enableAuthentication"], value: value != "none" }, { path: ["authNotRequired"], value: value == "optional" }] },
+                        ...["sc", "qe"].map(file => ({ file, key: "disableAuth", type: "select", options: BACKEND_AUTH,
+                            read: (s, f) => { const v = s.get(f, "authConfig", "disableAuth"); return v !== null && typeof v == "object" ? v : v === true },
+                            write: value => [{ path: ["authConfig", "disableAuth"], value }],
+                            fromMain: main => main != "required" }))
+                    ],
                     write: value => [
                         { file: "fe", path: ["enableAuthentication"], value: value != "none" },
                         { file: "fe", path: ["authNotRequired"], value: value == "optional" },
@@ -259,6 +273,10 @@
                 { group: L("Keycloak", "Keycloak"), check: { kind: "keycloak", params: v => ({ idmHost: v.idmHost, authRealm: v.authRealm, clientId: v.clientId, username: v.username, password: v.password }) } },
                 { id: "idmHost", type: "url", label: L("Indirizzo di Keycloak", "Keycloak address"), targets: both("authConfig", "idmHost"), help: L("Fino a /auth se il tuo Keycloak lo ha, es. https://login.esempio.it/auth", "Up to /auth if your Keycloak has it, e.g. https://login.example.org/auth") },
                 { id: "authRealm", type: "text", label: L("Realm", "Realm"), targets: both("authConfig", "authRealm") },
+                { id: "publicKey", type: "pem", label: L("Chiave pubblica del realm (verifica dei token)", "Public key of the realm (token verification)"), targets: both("authConfig", "publicKey"),
+                    help: L("Con il login obbligatorio i backend verificano i token con questa chiave (RS256). \"Prendi da Keycloak\" la legge dal realm; oppure incollala da Keycloak: Realm settings → Keys → RS256 → Public key (con o senza -----BEGIN PUBLIC KEY-----).",
+                        "With the login required the backends verify the tokens with this key (RS256). \"Get from Keycloak\" reads it from the realm; or paste it from Keycloak: Realm settings → Keys → RS256 → Public key (with or without -----BEGIN PUBLIC KEY-----)."),
+                    fetch: { kind: "realmKey", params: v => ({ idmHost: v.idmHost, authRealm: v.authRealm }) }, when: v => v.authMode != "none" },
                 { id: "feKeycloak", type: "hidden", label: L("", ""),
                     read: () => "", write: (value, s, v) => v.idmHost ? [
                         { file: "fe", path: ["keycloak", "baseURL"], value: `${realmBase(v)}/protocol/openid-connect` },

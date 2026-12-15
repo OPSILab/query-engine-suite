@@ -8,7 +8,8 @@
 // A file that does not exist yet is made from its template when saved.
 //
 // save(): every file checked before it is written - JavaScript loaded by Node in its own process, from its folder
-// (its require("./secrets.js") work) -, the old one kept as <file>.bak-<date>; nothing written if one is wrong.
+// (its require("./secrets.js") work) -, the old ones kept in setup/backups/<date>-<time>/ with their path (e.g.
+// setup/backups/20261215-103000/common/config.js), out of the folders of the services; nothing written if one is wrong.
 
 const fs = require("fs")
 const path = require("path")
@@ -98,6 +99,15 @@ function checkLoads(file) {
 
 const stamp = () => new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15)
 
+// The folder of the backups of one save: setup/backups/<date>-<time> (-2, -3... for two saves in the same second)
+function backupFolder(root) {
+    const base = path.join(root, "setup", "backups", stamp())
+    let folder = base
+    for (let n = 2; fs.existsSync(folder); n++)
+        folder = `${base}-${n}`
+    return folder
+}
+
 // changes: { sc: [{ path, value }], qe: [...], fe: [...] } -> { written: [{ file, backup, created }] }
 function save(root, changes) {
     const state = loadState(root)
@@ -143,11 +153,12 @@ function save(root, changes) {
         prepared.push({ file, target, text, exists: fs.existsSync(file) })
     }
     const written = []
-    const time = stamp()
+    const backupDir = backupFolder(root)
     for (const { file, target, text, exists } of prepared) {
         let backup
         if (exists) {
-            backup = `${file}.bak-${time}`
+            backup = path.join(backupDir, path.relative(root, file))
+            fs.mkdirSync(path.dirname(backup), { recursive: true })
             fs.copyFileSync(file, backup)
         }
         else

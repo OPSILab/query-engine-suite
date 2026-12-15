@@ -35,10 +35,19 @@ proxy. Close it with the button at the end, or by closing its window (Ctrl+C).
 |---|---|---|
 | Databases and file storage | MongoDB, PostgreSQL (and its read-only user, advanced), MinIO; **Test** buttons | both `config.js` |
 | Services and addresses | the ports of the backends, the addresses the browser reaches them at, the Data Model Mapper (its API addresses computed from its base address), Orion | `config.js`, `config.json` |
-| Access and login | no login / required / optional, Keycloak (url, realm, the service user of the mapper; **Test** logs in), administrator roles, admin token | `config.js` (`authConfig`), `config.json` (`enableAuthentication`, `authNotRequired`, `keycloak.*`) |
+| Access and login | no login / required / optional, Keycloak (url, realm, the public key the backends verify the tokens with: **Get from Keycloak** reads it from the realm; the service user of the mapper: **Test** logs in), administrator roles, admin token | `config.js` (`authConfig`, `publicKey` as PEM), `config.json` (`enableAuthentication`, `authNotRequired`, `keycloak.*`) |
 | Data sources | the connectors on or off; for each one its entries with **Add**: the APIs (authentication, other headers such as `X-Scope-OrgID`, incremental, pages, `mapID`, Simple search), the tables of the SQL connector, MongoDB, Redis, Cassandra, Elasticsearch, Kafka; the MinIO file types (Parquet too) | `sourceConnectors`, `apiConnectorConfig.apiUrls`, `sqlConnectorConfig.tables`…; a connector turned on is also declared in `collections` of the Query-Engine |
 | Search and security | the collections searched by default, the live sources of the Simple search, `managementSecret` and `hideFieldsSecret` (the same in both backends, **Generate**), theme, text size, the [welcome page](frontend.html#welcome-page-of-a-new-installation) | `queryOptions`, `simpleSearchOptions`, `config.json` |
 | Summary and save | every change, by file (passwords masked); **Save** | |
+
+The three logins: **no login** (`enableAuthentication: false`, backends `disableAuth: true`); **required** (the
+frontend asks for the login, the backends verify every token with `publicKey`, `disableAuth: false`); **optional**
+(the frontend opens without login and shows Login in the bar, `authNotRequired: true`; the backends run with
+`disableAuth: true`, since they have no mode that accepts both a token and no token). With `disableAuth: true` the
+user does not count: the data of the APIs, Orion and the database connectors are public anyway, but **every MinIO
+file is visible to everyone** (no private / shared folders), the SQL queries are not scoped to the user, the cache
+management needs `adminToken` and the management endpoints of the Source-Connector need no login (the destructive
+ones still need `managementSecret`).
 
 ![The data sources](assets/img/setup-wizard-sources.png)
 
@@ -62,7 +71,15 @@ before **Save**.
   edits `common/config.js` once (the ports as `sourceConnectorPort` / `queryEnginePort`).
 - **Checked before it is written.** Every new `config.js` is loaded by Node, from its own folder (its `require` of the
   secrets work), before anything is written; if one does not load, nothing is written.
-- **Backup.** The old file is kept as `<file>.bak-<date>-<time>`.
+- **Backup.** The old files of a save are kept in `setup/backups/<date>-<time>/`, with their path (e.g.
+  `setup/backups/20261215-103000/common/config.js`): nothing is added to the folders of the services. To go back,
+  copy a file over the current one. `setup/backups/` is in `.gitignore`.
+- **One setting, several files: "Per file".** A field written in more than one file (the login: the `config.json` of
+  the frontend and `authConfig.disableAuth` of the backends; in the separate layout every value common to the two
+  backends) has **Per file** under it: the value of each file, each one editable. When the files differ it opens by
+  itself, with a warning and **Use the value above for all**; nothing is aligned without asking. Changing the value
+  above changes all the files (those with a value computed in the file excepted). In the shared layout the two
+  backends are one file, one box.
 - With Docker nothing changes: the containers mount these same files.
 
 After saving, restart the services (Docker: `docker compose up -d` or `restart` in the folder of each service; without
