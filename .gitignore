@@ -15,4 +15,5 @@ common/secrets.js
 .env
 # backups and checks of the guided setup (setup/)
 *.bak-*
+setup/backups/
 *.setup-check-*.js

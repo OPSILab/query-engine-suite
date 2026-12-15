@@ -169,6 +169,36 @@ async function keycloak(root, { idmHost, authRealm, clientId, username, password
     return fail(`the realm exists, the login fails (HTTP ${token.status}${reason ? ": " + reason : ""})`)
 }
 
+// The public key of the realm (RS256), the one the backends verify the tokens with (authConfig.publicKey): read from
+// the realm itself (GET <idmHost>/realms/<realm>, field public_key), as a PEM. { ok, message, value }
+async function realmKey(root, { idmHost, authRealm }) {
+    if (!idmHost)
+        return fail("Keycloak url missing")
+    const realm = `${String(idmHost).replace(/\/+$/, "")}/realms/${authRealm || "master"}`
+    const answer = await get(realm)
+    if (answer.error)
+        return fail(answer.error)
+    if (answer.status != 200)
+        return fail(`HTTP ${answer.status}: is the realm right? (${realm})`)
+    let key
+    try {
+        key = JSON.parse(answer.body).public_key
+    }
+    catch { }
+    if (!key)
+        return fail("the realm does not give its public key")
+    return { ...ok("public key of the realm read"), value: pem(key) }
+}
+
+// A public key as PEM: the base64 Keycloak shows (Realm settings > Keys > RS256 > Public key) gets its header
+function pem(key) {
+    const text = String(key || "").trim()
+    if (!text || text.includes("-----BEGIN"))
+        return text
+    const body = text.replace(/\s+/g, "")
+    return `-----BEGIN PUBLIC KEY-----\n${body.match(/.{1,64}/g).join("\n")}\n-----END PUBLIC KEY-----`
+}
+
 // Any service by its url (Data Model Mapper, Orion...): it answers HTTP
 async function url(root, { url, path: suffix = "" }) {
     if (!url)
@@ -179,7 +209,7 @@ async function url(root, { url, path: suffix = "" }) {
     return answer.status < 500 ? ok(`it answers (HTTP ${answer.status})`) : fail(`HTTP ${answer.status}`)
 }
 
-const CHECKS = { mongo, postgres, minio, keycloak, url }
+const CHECKS = { mongo, postgres, minio, keycloak, realmKey, url }
 
 async function check(root, kind, params = {}) {
     const run = CHECKS[kind]
@@ -193,4 +223,4 @@ async function check(root, kind, params = {}) {
     }
 }
 
-module.exports = { check, CHECKS }
+module.exports = { check, CHECKS, pem }

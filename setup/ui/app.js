@@ -22,6 +22,10 @@
             welcomeStart: "Iniziamo", tips: "Suggerimenti",
             tipsText: "Ogni passo ha una spiegazione e degli esempi. I pulsanti Prova controllano subito se un servizio risponde. Puoi saltare i passi che non ti servono e tornarci quando vuoi: niente viene scritto finché non premi Salva nell'ultimo passo.",
             loadError: "Impossibile leggere la configurazione", saveError: "Non salvato", stepDone: "fatto",
+            fetchKey: "Prendi da Keycloak", fetching: "Lettura…",
+            perFile: "Per file", partsDiffer: "I file hanno valori diversi per questa impostazione: sotto quello di ciascuno.",
+            alignAll: "Usa il valore qui sopra per tutti", partComputed: "valore calcolato nel file, non modificabile qui",
+            services: { fe: "Frontend", sc: "Source-Connector", qe: "Query-Engine" },
             driverMissing: "Il driver {pkg} non viene installato con la suite (è grande, circa 130 MB): senza, questa tabella non viene letta.",
             driverInstalled: "Driver {pkg} installato in: {where}.", driverPartly: "Manca ancora in: {where}.",
             driverInstall: "Installa il driver su questo computer", driverInstalling: "Installazione in corso, può richiedere qualche minuto…",
@@ -45,6 +49,10 @@
             welcomeStart: "Let's start", tips: "Tips",
             tipsText: "Every step has an explanation and examples. The Test buttons check at once whether a service answers. You can skip the steps you do not need and come back whenever you want: nothing is written until you press Save in the last step.",
             loadError: "The configuration could not be read", saveError: "Not saved", stepDone: "done",
+            fetchKey: "Get from Keycloak", fetching: "Reading…",
+            perFile: "Per file", partsDiffer: "The files have different values for this setting: below the one of each.",
+            alignAll: "Use the value above for all", partComputed: "value computed in the file, not editable here",
+            services: { fe: "Frontend", sc: "Source-Connector", qe: "Query-Engine" },
             driverMissing: "The driver {pkg} is not installed with the suite (it is large, about 130 MB): without it this table is not read.",
             driverInstalled: "Driver {pkg} installed in: {where}.", driverPartly: "Still missing in: {where}.",
             driverInstall: "Install the driver on this computer", driverInstalling: "Installing, it can take a few minutes…",
@@ -67,7 +75,11 @@
         errors: {},
         drivers: null,     // GET /api/drivers: client -> { package, sc, qe }
         installing: {},    // client -> "wait" | the answer of POST /api/drivers
-        open: new Set()    // the entries opened by the user
+        open: new Set(),   // the entries opened by the user
+        parts: {},         // field id -> the value of each of its files (partsOf), partsOriginal: as read
+        partsOriginal: {},
+        partsOpen: {},     // field id -> true: its files shown one by one
+        fetching: {}       // field id -> "wait" | { ok, message } of its fetch button
     }
 
     const t = key => TEXT[ui.lang][key] || key
@@ -133,7 +145,53 @@
             if (field.type == "multi" && !Array.isArray(value)) value = []
             ui.values[field.id] = clone(value)
             ui.original[field.id] = clone(value)
+            // the value of each file the field writes (shown with "Per file"; open by itself when they differ)
+            const parts = partsOf(field)
+            if (parts.length) {
+                const values = parts.map(part => partRead(part, files))
+                ui.parts[field.id] = clone(values)
+                ui.partsOriginal[field.id] = clone(values)
+                ui.partsOpen[field.id] = partsDiffer(field)
+            }
         }
+    }
+
+    // ---- the files of a field, one by one: one part per file it writes (field.parts, or its targets in more than one
+    // file); in the shared layout Source-Connector and Query-Engine are one file, their same setting one part
+    function partsOf(field) {
+        if (!ui.server || ["entries", "multi", "hidden"].includes(field.type)) return []
+        let parts
+        if (field.parts) parts = field.parts.map(part => ({ ...part }))
+        else if (!field.read && !field.write && new Set((field.targets || []).map(t => t[0])).size > 1)
+            parts = field.targets.map(([file, ...path]) => ({ file, path, key: path.join(".") }))
+        else return []
+        const merged = []
+        for (const part of parts) {
+            const backend = file => file == "sc" || file == "qe"
+            const same = ui.server.layout == "shared" && backend(part.file) && merged.find(m => backend(m.files[0]) && m.key == part.key)
+            if (same) same.files.push(part.file)
+            else merged.push({ ...part, files: [part.file] })
+        }
+        return merged.length > 1 ? merged : []
+    }
+    const partRead = (part, files) => part.read ? part.read(files, part.files[0]) : files.get(part.files[0], ...part.path)
+    const partWrites = (part, value) => part.write ? part.write(value) : [{ path: part.path, value }]
+    const partFromMain = (part, main) => part.fromMain ? part.fromMain(main) : main
+    const partField = (field, part, index) => ({ id: `${field.id}__${index}`, type: part.type || field.type, options: part.options || field.options, label: field.label })
+    // the files say something else than the value shown (a value computed in a file is not judged)
+    function partsDiffer(field) {
+        const parts = partsOf(field), values = ui.parts[field.id]
+        if (!parts.length || !values) return false
+        const main = normalized(field, ui.values[field.id])
+        const plain = v => v === "" || v === undefined ? null : v // an empty value and a missing key: the same
+        return parts.some((part, i) => !isComputed(values[i]) && !same(plain(values[i]), plain(partFromMain(part, main))))
+    }
+    // the main value changed: every file follows it (those with a value computed in the file excepted)
+    function partsFollow(field) {
+        const parts = partsOf(field)
+        if (!parts.length || !ui.parts[field.id]) return
+        const main = normalized(field, ui.values[field.id])
+        ui.parts[field.id] = parts.map((part, i) => isComputed(ui.parts[field.id][i]) ? ui.parts[field.id][i] : partFromMain(part, main))
     }
 
     // ---- what changes
@@ -143,7 +201,15 @@
         return (field.targets || []).map(([file, ...path]) => ({ file, path, value }))
     }
 
+    // a public key as PEM (the base64 Keycloak shows gets its header), as lib/checks.pem
+    function pem(key) {
+        const text = String(key || "").trim()
+        if (!text || text.includes("-----BEGIN")) return text
+        return `-----BEGIN PUBLIC KEY-----\n${text.replace(/\s+/g, "").match(/.{1,64}/g).join("\n")}\n-----END PUBLIC KEY-----`
+    }
+
     function normalized(field, value) {
+        if (field.type == "pem") return pem(value)
         if (field.type == "number") return value === "" || value === null || value === undefined ? undefined : Number(value)
         if (field.type == "list") return Array.isArray(value) ? value : String(value || "").split(",").map(s => s.trim()).filter(Boolean)
         return value
@@ -159,6 +225,21 @@
         // the Keycloak addresses of the frontend follow the url and the realm
         if (touched.has("idmHost") || touched.has("authRealm")) touched.add("feKeycloak")
         for (const field of allFields()) {
+            const parts = partsOf(field)
+            if (parts.length && ui.parts[field.id]) {
+                // file by file: only the files whose value changed
+                if (!visible(field)) continue
+                parts.forEach((part, i) => {
+                    const value = normalized(partField(field, part, i), ui.parts[field.id][i])
+                    if (isComputed(value) || same(value, ui.partsOriginal[field.id][i])) return
+                    for (const file of part.files)
+                        for (const write of partWrites(part, value)) {
+                            if (write.value === undefined || same(files.get(file, ...write.path), write.value)) continue
+                            if (!out[file].some(c => same(c.path, write.path))) out[file].push({ path: write.path, value: write.value })
+                        }
+                })
+                continue
+            }
             if (!touched.has(field.id) || !visible(field)) continue
             if (ui.computed[field.id] !== undefined && !ui.replaced[field.id]) continue
             const value = normalized(field, ui.values[field.id])
@@ -245,6 +326,8 @@
             return el("select", { id, onchange: e => onChange(options[Number(e.target.value)].value) },
                 options.map((o, i) => el("option", { value: i, selected: i == index }, tr(o.label))))
         }
+        if (field.type == "pem")
+            return el("textarea", { id, spellcheck: "false", rows: 6, class: "mono", oninput: e => onChange(e.target.value, true) }, value ?? "")
         if (field.type == "json") {
             const area = el("textarea", { id, spellcheck: "false", oninput: e => {
                 const text = e.target.value
@@ -278,6 +361,35 @@
         return el("div", { class: "inline" }, box, ...extra)
     }
 
+    // "Per file": the value of each file the field writes, each one editable; open by itself when they differ
+    function partsBlock(field) {
+        const parts = partsOf(field)
+        if (!parts.length || !ui.parts[field.id]) return null
+        const open = !!ui.partsOpen[field.id]
+        const differ = partsDiffer(field)
+        const toggle = el("button", { type: "button", class: "btn small link", "aria-expanded": String(open), onclick: () => { ui.partsOpen[field.id] = !open; render() } },
+            `${open ? "▾" : "▸"} ${t("perFile")} (${parts.length})`)
+        const boxes = open ? parts.map((part, i) => {
+            const value = ui.parts[field.id][i]
+            const where = [...new Set(part.files.map(file => ui.server.files[file]?.target).filter(Boolean))].join(", ")
+            const label = `${part.files.map(file => t("services")[file]).join(" + ")}${where ? " — " + where : ""}`
+            const sub = partField(field, part, i)
+            const control = isComputed(value)
+                ? el("div", { class: "computed" }, el("code", {}, value.$computed), el("span", { class: "muted" }, t("partComputed")))
+                : input(sub, value, (v, typing) => {
+                    ui.parts[field.id][i] = sub.type == "checkbox" ? !!v : v
+                    if (typing) updateNav()
+                    else render()
+                }, sub.id)
+            return el("div", { class: "part" }, el("label", { class: "title", for: "f_" + sub.id }, label), control)
+        }) : []
+        return el("div", { class: "parts" },
+            el("div", {}, toggle),
+            differ ? el("div", { class: "result bad" }, t("partsDiffer"),
+                el("div", {}, el("button", { type: "button", class: "btn small", onclick: () => { partsFollow(field); render() } }, t("alignAll")))) : null,
+            boxes)
+    }
+
     function fieldBlock(field) {
         if (field.type == "hidden") return null
         if (ui.computed[field.id] !== undefined && !ui.replaced[field.id])
@@ -288,6 +400,7 @@
         if (field.type == "entries") return entriesBlock(field)
         const onChange = (value, typing) => {
             ui.values[field.id] = field.type == "list" ? String(value).split(",").map(s => s.trim()).filter(Boolean) : value
+            partsFollow(field)
             if (!typing) render()
             else updateNav()
         }
@@ -305,10 +418,27 @@
                 field.help && el("div", { class: "help" }, tr(field.help)))
         }
         const control = input(field, ui.values[field.id], onChange)
+        const fetched = ui.fetching[field.id]
+        const fetchButton = field.fetch ? el("button", { type: "button", class: "btn small", disabled: fetched == "wait", onclick: async () => {
+            ui.fetching[field.id] = "wait"; render()
+            try {
+                const response = await fetch("/api/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: field.fetch.kind, params: field.fetch.params(normalizedValues()) }) })
+                const answer = await response.json()
+                if (answer.ok && answer.value) ui.values[field.id] = answer.value
+                ui.fetching[field.id] = answer
+            }
+            catch (error) {
+                ui.fetching[field.id] = { ok: false, message: error.message }
+            }
+            render()
+        } }, fetched == "wait" ? t("fetching") : t("fetchKey")) : null
         return el("div", { class: "field" },
             field.type == "checkbox" ? null : el("label", { class: "title", for: "f_" + field.id }, tr(field.label)),
             control,
+            fetchButton ? el("div", {}, fetchButton) : null,
+            fetched && fetched != "wait" ? resultBox(fetched) : null,
             field.help && el("div", { class: "help" }, tr(field.help)),
+            partsBlock(field),
             ui.computed[field.id] !== undefined ? el("button", { type: "button", class: "btn small", onclick: () => { ui.replaced[field.id] = false; ui.values[field.id] = ui.original[field.id]; render() } }, t("keep")) : null)
     }
 
@@ -440,7 +570,7 @@
             [/Authentication failed|password authentication failed|InvalidAccessKeyId|SignatureDoesNotMatch|login fails|invalid_grant/i, "Utente, password o chiavi non sono giusti."],
             [/does not exist|unknown database/i, "Il database indicato non esiste."],
             [/realm/i, "Controlla l'indirizzo di Keycloak (con o senza /auth) e il nome del realm."],
-            [/the port answers/, "Il servizio risponde. L'accesso non è stato provato: fai npm install nel Source-Connector per provarlo davvero."]
+            [/the port answers/, "Il servizio risponde. L'accesso non è stato provato: fai npm install nel Source-Connector per provarlo davvero.", true]
         ],
         en: [
             [/ECONNREFUSED/, "No service answers at that address and port: is it running? is the port right?"],
@@ -449,15 +579,16 @@
             [/Authentication failed|password authentication failed|InvalidAccessKeyId|SignatureDoesNotMatch|login fails|invalid_grant/i, "User, password or keys are not right."],
             [/does not exist|unknown database/i, "That database does not exist."],
             [/realm/i, "Check the Keycloak address (with or without /auth) and the realm name."],
-            [/the port answers/, "The service answers. The login was not tried: run npm install in the Source-Connector to really try it."]
+            [/the port answers/, "The service answers. The login was not tried: run npm install in the Source-Connector to really try it.", true]
         ]
     }
-    const hintOf = message => (HINTS[ui.lang].find(([pattern]) => pattern.test(message)) || [])[1]
+    // the hints explain the errors; on a result that went well only those marked for it (third element)
+    const hintOf = (message, ok) => (HINTS[ui.lang].find(([pattern, , onOk]) => pattern.test(message) && (!ok || onOk)) || [])[1]
 
     function resultBox(result) {
         if (!result) return null
         if (result == "wait") return el("div", { class: "result wait" }, t("testing"))
-        const hint = hintOf(`${result.message} ${result.detail || ""}`)
+        const hint = hintOf(`${result.message} ${result.detail || ""}`, result.ok)
         return el("div", { class: "result " + (result.ok ? "ok" : "bad") }, (result.ok ? "✓ " : "✗ ") + result.message,
             result.detail ? el("div", { class: "muted" }, result.detail) : null,
             hint ? el("div", {}, hint) : null)
