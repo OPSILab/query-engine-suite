@@ -9,6 +9,7 @@
 //     { $computed: "<its source>" } (shown, not changed unless asked)
 //   setValue(text, path, value) -> the text with that value: only the text of that value replaced, or the property
 //     added (with the objects missing on the way) after the last one of its object
+//   removeValue(text, path) -> the text without that property (its lines, comma and comment after it)
 // config.json (frontend): JSON, rewritten with the same indentation.
 
 const acorn = require("../vendor/acorn")
@@ -231,9 +232,44 @@ function setValue(text, path, value) {
     }
 }
 
-// Several values: [{ path, value }], one after the other
+// The property at `path` removed, with its comma and the comment after it on its line (its whole lines when it has
+// lines of its own); the text as it is when the property is not there, or is inside a value not written in the file
+function removeValue(text, path) {
+    if (!path.length)
+        throw new Error("empty path")
+    const { root, reason, redirect } = locate(parse(text))
+    if (!root)
+        throw new Error(redirect ? `the configuration is in ${redirect}` : reason)
+    let object = root, property
+    for (let i = 0; i < path.length; i++) {
+        if (object?.type != "ObjectExpression")
+            return text
+        property = [...object.properties].reverse().find(p => keyOf(p) === String(path[i]))
+        if (!property)
+            return text
+        object = property.value
+    }
+    let end = property.end
+    const comma = text.slice(end).match(/^[ \t]*,/)
+    if (comma) end += comma[0].length
+    const lineStart = text.lastIndexOf("\n", property.start - 1) + 1
+    let lineEnd = text.indexOf("\n", end)
+    if (lineEnd < 0) lineEnd = text.length
+    if (!text.slice(lineStart, property.start).trim() && /^[ \t]*(\/\/.*)?\r?$/.test(text.slice(end, lineEnd)))
+        return text.slice(0, lineStart) + text.slice(Math.min(lineEnd + 1, text.length))
+    // on a line with other properties: only it, and the spaces after its comma (the last one: the comma before it)
+    let start = property.start
+    if (comma) end += text.slice(end).match(/^[ \t]*/)[0].length
+    else {
+        const before = text.slice(0, start).match(/,[ \t]*$/)
+        if (before) start -= before[0].length
+    }
+    return text.slice(0, start) + text.slice(end)
+}
+
+// Several values: [{ path, value }] (or { path, remove: true }: the property removed), one after the other
 function setValues(text, changes) {
-    return changes.reduce((current, { path, value }) => setValue(current, path, value), text)
+    return changes.reduce((current, { path, value, remove }) => remove ? removeValue(current, path) : setValue(current, path, value), text)
 }
 
 // ---- JSON (the frontend)
@@ -245,14 +281,18 @@ function jsonIndent(text) {
 
 function setJsonValues(text, changes) {
     const data = JSON.parse(text)
-    for (const { path, value } of changes) {
+    for (const { path, value, remove } of changes) {
         let object = data
         for (const key of path.slice(0, -1)) {
-            if (object[key] === null || typeof object[key] != "object" || Array.isArray(object[key]))
+            if (object[key] === null || typeof object[key] != "object" || Array.isArray(object[key])) {
+                if (remove) { object = null; break }  // nothing to remove
                 object[key] = {}
+            }
             object = object[key]
         }
-        if (value === undefined)
+        if (!object)
+            continue
+        if (value === undefined || remove)
             delete object[path[path.length - 1]]
         else
             object[path[path.length - 1]] = value
@@ -260,4 +300,4 @@ function setJsonValues(text, changes) {
     return JSON.stringify(data, null, jsonIndent(text)) + (text.endsWith("\n") ? "\n" : "")
 }
 
-module.exports = { parse, readValues, setValue, setValues, serialize, setJsonValues, isComputed }
+module.exports = { parse, readValues, setValue, setValues, removeValue, serialize, setJsonValues, isComputed }

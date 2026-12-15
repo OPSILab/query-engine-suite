@@ -13,8 +13,8 @@
 //
 // Ignored urls (collection "statuslogignored", POST / DELETE /api/statuslog/ignored, admins only; and
 // statusLog.ignoredUrls / statusLog.ignoredPrefixes in the config, fixed: not restored by DELETE): an exact url, or a
-// prefix (match: "prefix"; not "prefix": auth sets body.prefix) - the urls that begin with it, e.g. "https://dx-lab.eng.it/" for the whole domain (a prefix
-// ending with "/" also covers the url without it: "https://dx-lab.eng.it"). Compared with the url field of the
+// prefix (match: "prefix"; not "prefix": auth sets body.prefix) - the urls that begin with it, e.g. "https://data.example.org/" for the whole domain (a prefix
+// ending with "/" also covers the url without it: "https://data.example.org"). Compared with the url field of the
 // records (case sensitive). Without a url filter, the records whose url is ignored are left out (the date filters do
 // not bring them back); with a url filter they are listed too, with ignored: true (and ignoredPrefix: the prefix, if
 // that is why). GET /api/statuslog/ignored: the list, those of the config first (fromConfig: true), urls masked as
@@ -157,7 +157,7 @@ function masked(item) {
     return out
 }
 
-// A prefix: at least the scheme and the host ("https://dx-lab.eng.it"), so that it cannot hide every record
+// A prefix: at least the scheme and the host ("https://data.example.org"), so that it cannot hide every record
 const VALID_PREFIX = /^[a-z][a-z0-9+.-]*:\/\/[^/?#\s]+/i
 const validPrefix = prefix => typeof prefix == "string" && VALID_PREFIX.test(prefix)
 
@@ -248,7 +248,7 @@ function ruleOf(source) {
         throw badRequest("match must be exact or prefix")
     const prefix = source.match === "prefix"
     if (prefix && !validPrefix(url))
-        throw badRequest("A prefix must have at least the scheme and the host, e.g. https://dx-lab.eng.it/")
+        throw badRequest("A prefix must have at least the scheme and the host, e.g. https://data.example.org/")
     return { url, prefix }
 }
 

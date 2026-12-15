@@ -146,7 +146,7 @@ export class StatusLogComponent implements OnInit {
     return StatusLogComponent.domainPrefix(url);
   }
 
-  /** The prefix of the whole domain of a request ("https://dx-lab.eng.it/"), if its url has one. */
+  /** The prefix of the whole domain of a request ("https://data.example.org/"), if its url has one. */
   static domainPrefix(url: string | undefined): string | undefined {
     try {
       const origin = url ? new URL(url).origin : undefined;
@@ -156,7 +156,7 @@ export class StatusLogComponent implements OnInit {
     }
   }
 
-  /** At least the scheme and the host: "https://dx-lab.eng.it". */
+  /** At least the scheme and the host: "https://data.example.org". */
   static validPrefix(prefix: string): boolean {
     return /^[a-z][a-z0-9+.-]*:\/\/[^/?#\s]+/i.test(prefix);
   }

@@ -94,3 +94,59 @@ describe("setValue / setValues", () => {
             '{\n    "b": {\n        "c": 3\n    },\n    "d": {\n        "e": true\n    }\n}\n')
     })
 })
+
+describe("removeValue", () => {
+    const text = [
+        "module.exports = {",
+        "  minioConfig: {",
+        "    endPoint: 'play.min.io',",
+        "    location: \"us-east-1\", // not read",
+        "    port: 9000",
+        "  },",
+        "  logLevel: \"info\",",
+        "  orion: { protocol: \"http\", orionBaseUrl: \"http://localhost:1026\", port: 1026 },",
+        "  // the logs",
+        "  writeLogsOnFile: true",
+        "}",
+        ""].join("\n")
+    const load = t => new Function("module", t + "; return module.exports")({})
+
+    test("its lines, comma and comment; the comment above stays", () => {
+        let t = cf.removeValue(text, ["minioConfig", "location"])
+        t = cf.removeValue(t, ["logLevel"])
+        t = cf.removeValue(t, ["writeLogsOnFile"])
+        assert.equal(t, text.replace('    location: "us-east-1", // not read\n', "").replace('  logLevel: "info",\n', "").replace("  writeLogsOnFile: true\n", ""))
+        assert.deepEqual(load(t), { minioConfig: { endPoint: "play.min.io", port: 9000 }, orion: { protocol: "http", orionBaseUrl: "http://localhost:1026", port: 1026 } })
+    })
+
+    test("on a line with other properties: only it", () => {
+        let t = cf.removeValue(text, ["orion", "protocol"])
+        t = cf.removeValue(t, ["orion", "port"])
+        assert.match(t, /orion: \{ orionBaseUrl: "http:\/\/localhost:1026" \},/)
+        assert.deepEqual(load(t).orion, { orionBaseUrl: "http://localhost:1026" })
+    })
+
+    test("CRLF kept; a key missing, or inside a computed value: the text as it is", () => {
+        const crlf = text.replace(/\n/g, "\r\n")
+        const t = cf.removeValue(crlf, ["minioConfig", "location"])
+        assert.equal(t, crlf.replace('    location: "us-east-1", // not read\r\n', ""))
+        assert.doesNotMatch(t.replace(/\r\n/g, ""), /\n/)
+        assert.equal(cf.removeValue(text, ["authConfig", "authProfile"]), text)
+        assert.equal(cf.removeValue(text, ["logLevel", "x"]), text)
+        const computed = 'module.exports = { orion: secrets.orion, a: 1 }\n'
+        assert.equal(cf.removeValue(computed, ["orion", "port"]), computed)
+    })
+})
+
+describe("setValues / setJsonValues with remove", () => {
+    test("{ path, remove: true }: the property removed, the others set", () => {
+        const text = 'module.exports = {\n  mapEndpoint: "http://a/api/map/transform",\n  b: 1\n}\n'
+        assert.equal(cf.setValues(text, [{ path: ["mapEndpoint"], remove: true }, { path: ["dmmBaseUrl"], value: "http://a" }]),
+            'module.exports = {\n  b: 1,\n  dmmBaseUrl: "http://a"\n}\n')
+    })
+    test("JSON: removed; a path not there: nothing made", () => {
+        const json = '{\n  "keycloak": {\n    "baseURL": "x",\n    "userURL": "y"\n  }\n}\n'
+        assert.equal(cf.setJsonValues(json, [{ path: ["keycloak", "userURL"], remove: true }, { path: ["other", "a"], remove: true }]),
+            '{\n  "keycloak": {\n    "baseURL": "x"\n  }\n}\n')
+    })
+})

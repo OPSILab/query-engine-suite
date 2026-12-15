@@ -284,7 +284,7 @@
   "Status log successes since": "Le richieste riuscite sono raccolte dal {{successes}} (tranne quelle già cancellate dopo il periodo di conservazione).",
   "Ignore prefix label": "Ignora gli url che iniziano con",
   "Ignore prefix": "Ignora prefisso",
-  "Invalid prefix": "Un prefisso deve avere almeno protocollo e host, es. https://dx-lab.eng.it/",
+  "Invalid prefix": "Un prefisso deve avere almeno protocollo e host, es. https://data.example.org/",
   "Prefix": "prefisso",
   "Prefix info": "Vengono ignorati tutti gli url che iniziano con esso",
   "Ignored by prefix": "Il suo url inizia con il prefisso ignorato {{prefix}}",

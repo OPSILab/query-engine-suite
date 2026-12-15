@@ -3,8 +3,6 @@
 module.exports = {
   mongo: "mongodb://mongo:27017/QueryEngineDemo",
   port: 3000,
-  logLevel: "info",
-  writeLogsOnFile: false,
   queryAllowedExtensions: ["csv", "json", "geojson"],
 
   // No login: every document is visible (visibility.js) and the frontend has enableAuthentication false
@@ -26,8 +24,6 @@ module.exports = {
     useSSL: false,
     accessKey: "demo",
     secretKey: "demo-demo",
-    location: "us-east-1",
-    defaultOutputFolderName: "private generic data",
     defaultInputFolderName: "data model mapper",
     defaultBucket: "public-data",
     subscribe: { all: false, buckets: [] },

@@ -33,11 +33,13 @@ proxy. Close it with the button at the end, or by closing its window (Ctrl+C).
 
 | Step | What it asks | Written in |
 |---|---|---|
-| Databases and file storage | MongoDB, PostgreSQL (and its read-only user, advanced), MinIO; **Test** buttons | both `config.js` |
-| Services and addresses | the ports of the backends, the addresses the browser reaches them at, the Data Model Mapper (its API addresses computed from its base address), Orion | `config.js`, `config.json` |
-| Access and login | no login / required / optional, Keycloak (url, realm, the public key the backends verify the tokens with: **Get from Keycloak** reads it from the realm; the service user of the mapper: **Test** logs in), administrator roles, admin token | `config.js` (`authConfig`, `publicKey` as PEM), `config.json` (`enableAuthentication`, `authNotRequired`, `keycloak.*`) |
-| Data sources | the connectors on or off; for each one its entries with **Add**: the APIs (authentication, other headers such as `X-Scope-OrgID`, incremental, pages, `mapID`, Simple search), the tables of the SQL connector, MongoDB, Redis, Cassandra, Elasticsearch, Kafka; the MinIO file types (Parquet too) | `sourceConnectors`, `apiConnectorConfig.apiUrls`, `sqlConnectorConfig.tables`…; a connector turned on is also declared in `collections` of the Query-Engine |
-| Search and security | the collections searched by default, the live sources of the Simple search, `managementSecret` and `hideFieldsSecret` (the same in both backends, **Generate**), theme, text size, the [welcome page](frontend.html#welcome-page-of-a-new-installation) | `queryOptions`, `simpleSearchOptions`, `config.json` |
+| Databases and file storage | MongoDB, PostgreSQL (and its read-only user, advanced), MinIO; **Test** buttons. Advanced: the default bucket, the folder of each user, the buckets followed, the API of the owners of the files and when to ask it (`updateOwner`) | both `config.js` |
+| Services and addresses | the ports of the backends, the addresses the browser reaches them at, the Data Model Mapper (`dmmBaseUrl`: the backends add the path of each API), Orion. Advanced: `graphqlUrl`, the addresses of the mapper APIs that have one of their own (`mapEndpoint`, `parseEndpoint`…: empty, `dmmBaseUrl` + the path), the default `mapID` and the timeouts of the mapper sessions, the subscription of Orion (`subscribe`, NGSI v2 / NGSI-LD, type, `watchedAttributes`, `attrWithUrl`, Fiware-Service, intervals, duplicates, NGSI broker), `datapointsNotIndexed`, `skippingParams`, Idra, the cache refresh of the Query-Engine (`cacheRefresh`) | `config.js`, `config.json` |
+| Access and login | no login / required / optional, Keycloak (url, realm, the public key the backends verify the tokens with: **Get from Keycloak** reads it from the realm; the service user of the mapper: **Test** logs in), administrator roles, admin token. Advanced: `keycloak.issuer` of the frontend, `userInfoEndpoint`, the introspection and its client secret | `config.js` (`authConfig`, `publicKey` as PEM), `config.json` (`enableAuthentication`, `authNotRequired`, `keycloak.*`) |
+| Data sources | the connectors on or off; for each one its entries with **Add**: the APIs (authentication, other headers such as `X-Scope-OrgID`, incremental, pages, `mapID`, Simple search), the tables of the SQL connector, MongoDB, Redis, Cassandra, Elasticsearch, Kafka; the MinIO file types (Parquet too). Advanced: the intervals and batches of each connector (`pollInterval` in minutes, `batchSize`, `fetchSize`, `retryInterval` in seconds, the Kafka `clientId`), `apiConnectorConfig.upsertRecords` | `sourceConnectors`, `apiConnectorConfig.apiUrls`, `sqlConnectorConfig.tables`…; a connector turned on is also declared in `collections` of the Query-Engine |
+| Search and security | the collections searched by default, the live sources of the Simple search (Cassandra, MongoDB and Kafka one by one), `managementSecret` and `hideFieldsSecret` (the same in both backends, **Generate**). Advanced: the APIs with a map (`mappedApis`), the limits of the Simple search, the query modes on (`queryOptions.simpleSearch` / `advancedSearch` / `SQLQuery` / `graphQLQuery`), the limits of the Query-Engine (`advancedSearchMaxResults`, `suggestionsMaxResults`, GraphQL, `mongoMaxTimeMS`, `advancedSearchPipeline`, `allowDiskUse`, `onTopLevelFields`), the GraphQL cache (`cache`) | `queryOptions`, `simpleSearchOptions`, `cache` |
+| Frontend | theme, text size, the [welcome page](frontend.html#welcome-page-of-a-new-installation) (its `setup.url`, advanced), the names of the collections (`collectionLabels`), the [ready searches](frontend.html) (`presetSearches`, one entry per button or group, and `presetSearchesLayout`), the page sizes, the [notices](frontend.html) (`notices`, as JSON); advanced: `statusLogSince` | `config.json` |
+| Operations | the Status log (`statusLog` of the Source-Connector, the urls left out by the Query-Engine), the synchronization of the MinIO files (`syncInterval` in minutes, `doNotSyncAtStart`; advanced: `delays`, `parseCompatibilityMode`: the second try for the JSON files that are not valid). Advanced: `upsertRecords` of the Orion datapoints, `apiBackup`, the collections and tables of each connector (`collections`) | both `config.js` |
 | Summary and save | every change, by file (passwords masked); **Save** | |
 
 The three logins: **no login** (`enableAuthentication: false`, backends `disableAuth: true`); **required** (the
@@ -52,7 +54,23 @@ ones still need `managementSecret`).
 ![The data sources](assets/img/setup-wizard-sources.png)
 
 Every field has an explanation and an example; the steps can be done in any order and skipped. Nothing is written
-before **Save**.
+before **Save**. The times are shown in minutes or seconds and written in milliseconds, as the files want them. A key
+missing in a file shows the value the service uses then (e.g. `statusLog.enabled` on), and is not written unless
+changed.
+
+**Search among the settings.** The box in the header (**Ctrl+K**, or `/`) searches every step, the advanced options
+included, by name, explanation, group or key of the files (`mapID`, `statusLog`, `presetSearches`…, the fields of
+the entries too). The settings found are shown by step, editable there; **Go to the step** opens their step. The
+ones that depend on another setting (e.g. a connector off) are listed apart, with a link to their step.
+
+**Not in the wizard.** `keycloak.baseURL` of the frontend, written from the Keycloak address and the realm, and what
+is written as code (`condition`, `completeAnswer` of the APIs): edit them in the files. Changing the address of the
+Data Model Mapper removes its API addresses still written in full with the old one (older files), which would keep
+calling it; those with an address of their own stay. `keycloak.accountURL` / `userURL` (no longer read by the
+frontend) are removed when the Keycloak address or the realm change. The keys no code reads are no
+longer in the templates and can be deleted from an older `config.js`: `minioConfig.location`, `defaultFileInput`,
+`defaultOutputFolderName`, `orion.protocol` / `hostname` / `port`, `authConfig.authProfile`, `logLevel` and
+`writeLogsOnFile` (the logs follow `percocologger.config.json`).
 
 ## What it writes, and what it leaves
 

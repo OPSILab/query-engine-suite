@@ -48,9 +48,7 @@
     }
   ],
   "keycloak": {
-    "baseURL": "http://keycloakurl/auth/realms/smartera/protocol/openid-connect",
-    "accountURL": "http://keycloakurl/auth/realms/smartera/account",
-    "userURL": "http://keycloakurl/auth/realms/smartera/protocol/openid-connect/userinfo"
+    "baseURL": "http://keycloakurl/auth/realms/smartera/protocol/openid-connect"
   },
   "notices": {
     "global": [],

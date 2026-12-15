@@ -5,16 +5,13 @@ module.exports = {
     useSSL: true,
     accessKey: 'Q3AM3UQ867SPQQA43P2F',
     secretKey: 'zuf+tfteSlswRu7BJ86wekitnifILbZam1KYY3TG',
-    location: "us-east-1",
-    defaultFileInput: "../../input/inputFile.json",
-    defaultOutputFolderName: "private generic data",
     defaultInputFolderName: "data model mapper",
     defaultBucket: "default",
     subscribe: {
       all: true,
       buckets: []
     },
-    ownerInfoEndpoint: "https://platform.beopendep.it/api/owner"
+    ownerInfoEndpoint: "" // who uploaded each file (e.g. https://dashboard.example.org/api/owner); empty: none
   },
   postgreConfig: {
     user: '',
@@ -30,20 +27,17 @@ module.exports = {
     password: '',
     port: 5432, // Porta di default per PostgreSQL
   },
-  mapEndpoint: "http://localhost:5500/api/map/transform",
-  parseEndpoint: "http://localhost:5500/api/parse",
-  getMapEndpoint: "http://localhost:5500/api/map",
-  sessionEndpoint: "http://localhost:5500/api/output?",
+  // The Data Model Mapper (utils/dmmEndpoints.js): its APIs are dmmBaseUrl + /api/map/transform (mapEndpoint),
+  // /api/parse (parseEndpoint), /api/map (getMapEndpoint) and /api/output? (sessionEndpoint). One of those keys written
+  // here wins over dmmBaseUrl, e.g. behind a proxy with other paths: mapEndpoint: "https://proxy.example.org/dmm/transform",
+  dmmBaseUrl: "http://localhost:5500",
   mapID: "",
   orion: {
-    protocol: "http",
     subscribe: true,
     deleteAllDuplicateSubscriptions: true,
     attrWithUrl: "datasetUrl",
     orionBaseUrl: "http://localhost:1026",
-    hostname: "localhost",
-    port: 1026,
-    ngsiBrokerUrl: "https://dx-lab.it/",
+    ngsiBrokerUrl: "", // with useNgsiBroker: where the entities are read instead of Orion
     notificationUrl: "http://localhost:3000/api/orion/subscribe",
     fiwareService: "",
     fiwareServicePath: "",
@@ -51,7 +45,6 @@ module.exports = {
     recreateSubscriptionAtInterval: 0,
     useNgsiBroker: false
   },
-  logLevel: "info",
   syncInterval: 86400000,
   doNotSyncAtStart: false,
   upsertRecords: true,
@@ -64,16 +57,14 @@ module.exports = {
   // queryEnginePort: 3000,
   // sourceConnectorPort: 3001,
   updateOwner: "later",
-  writeLogsOnFile: true,
   mongo: "mongodb://localhost:22000/Minio-Mongo", // mongo url
   authConfig: {
-    idmHost: "https://platform.beopendep.it/auth",
+    idmHost: "https://keycloak.example.org/auth",
     clientId: "",
     username: "",
     password: "",
-    userInfoEndpoint: "https://platform.beopendep.it/api/user",
+    userInfoEndpoint: "", // with the login: the pilot of the user, i.e. their MinIO bucket (e.g. https://dashboard.example.org/api/user); empty: defaultBucket
     disableAuth: false,
-    authProfile: "oidc",
     authRealm: "",
     introspect: false,
     publicKey: "",
@@ -147,7 +138,7 @@ module.exports = {
   // GET /api/statuslog (the requests of the Source-Connector, failed and successful): the urls whose requests are left
   // out unless filtered by url, besides those ignored from the frontend (collection statuslogignored). Compared with
   // the `url` field of the records (the url without the query params added by the connector), case sensitive:
-  // ignoredUrls exact values, ignoredPrefixes the beginning (at least scheme and host, e.g. "https://dx-lab.eng.it/"
+  // ignoredUrls exact values, ignoredPrefixes the beginning (at least scheme and host, e.g. "https://data.example.org/"
   // for the whole domain). They cannot be restored from the frontend: remove them here.
   // The password that the destructive operations require besides the login: deleting cache backups (POST
   // /api/resetBackup, the frontend sends it in X-Management-Secret). Empty: disabled. The same value as

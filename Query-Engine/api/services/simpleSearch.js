@@ -28,6 +28,7 @@
 // incomplete: limits() for the configuration, searchLive() also for the failures and truncations of this search.
 
 const httpClient = require('../../utils/httpClient')
+const dmm = require('../../utils/dmmEndpoints')
 const { hideFields, hiddenPaths } = require('./hideFields')
 const logger = require('percocologger')
 const config = require('../../config')
@@ -291,7 +292,7 @@ async function* orionDatasetPages(ent, downloadURL) {
             const auth = { Authorization: `Bearer ${await getMapperToken(attempt > 0)}` }
             let map
             try {
-                map = await httpClient.get(config.getMapEndpoint || "http://localhost:5500/api/map", { params: { description: downloadURL }, headers: auth, timeout: o.timeout, signal: requestCancel.signal() })
+                map = await httpClient.get(dmm.endpoint("getMapEndpoint"), { params: { description: downloadURL }, headers: auth, timeout: o.timeout, signal: requestCancel.signal() })
             }
             catch (error) {
                 if (error.response?.status != 404)
@@ -304,12 +305,12 @@ async function* orionDatasetPages(ent, downloadURL) {
                 config: { NGSI_entity: false, ignoreValidation: true, writers: [], disableAjv: true, mappingReport: true, newSdmxDecode: !!map?.data }
             }
             const mapped = map?.data
-                ? await httpClient.post(config.mapEndpoint, { ...body, mapDescription: downloadURL }, { headers: auth, timeout: o.timeout, signal: requestCancel.signal() })
-                : await httpClient.post(config.parseEndpoint, body, { headers: auth, timeout: o.timeout, signal: requestCancel.signal() })
+                ? await httpClient.post(dmm.endpoint("mapEndpoint"), { ...body, mapDescription: downloadURL }, { headers: auth, timeout: o.timeout, signal: requestCancel.signal() })
+                : await httpClient.post(dmm.endpoint("parseEndpoint"), body, { headers: auth, timeout: o.timeout, signal: requestCancel.signal() })
             const outputId = mapped.data[mapped.data.length - 1].MAPPING_REPORT.outputId
             let lastId
             for (let index = 0; ; index++) {
-                const chunk = (await httpClient.get((config.sessionEndpoint || "http://localhost:5500/api/output?") + "id=" + outputId + "&lastId=" + lastId + "&index=" + index, { headers: auth, timeout: o.timeout, signal: requestCancel.signal() })).data
+                const chunk = (await httpClient.get(dmm.endpoint("sessionEndpoint") + "id=" + outputId + "&lastId=" + lastId + "&index=" + index, { headers: auth, timeout: o.timeout, signal: requestCancel.signal() })).data
                 if (!Array.isArray(chunk) || !chunk.length)
                     return
                 yielded = true
@@ -380,7 +381,7 @@ async function searchLive(value, warnings = [], which = { api: true, orion: true
                         else {
                             // as the Source-Connector stores them: mapped (after the hideFields), a text answer sent as it is
                             const data = mapping.sourceDataType != "json" && plain.length == 1 && typeof plain[0] == "string" ? plain[0] : plain
-                            const mapped = await mapItems(data, { ...mapping, endpoint: config.mapEndpoint, getToken: force => getMapperToken(force), timeout: o.timeout, signal: requestCancel.signal() })
+                            const mapped = await mapItems(data, { ...mapping, endpoint: dmm.endpoint("mapEndpoint"), getToken: force => getMapperToken(force), timeout: o.timeout, signal: requestCancel.signal() })
                             for (const item of mapped)
                                 add(item, api.name, origin, { api: api.name, mapID: mapping.mapID })
                         }

@@ -116,3 +116,14 @@ pre { white-space: pre-wrap; word-break: break-word; margin: 4px 0 0; background
   .steps .label { display: none; }
   .grid2 { grid-template-columns: 1fr; }
 }
+/* the search among the settings */
+.top { gap: 16px; }
+.search { flex: 1; max-width: 420px; }
+.search input { width: 100%; padding: 7px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.search input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.steps button.dim { opacity: .45; }
+.steps .count { margin-left: auto; padding: 0 8px; border-radius: 99px; font-size: 12px; background: var(--accent); color: var(--accent-text); }
+.found + .found { border-top: 1px solid var(--line); padding-top: 8px; }
+.found .crumb { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+.note ul { margin: 6px 0 0; padding-left: 18px; }
+@media (max-width: 800px) { .top { flex-wrap: wrap; } .search { order: 3; flex-basis: 100%; max-width: none; } }

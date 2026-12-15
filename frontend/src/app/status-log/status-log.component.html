@@ -91,7 +91,7 @@
         <label class="sl-prefix__field">
           <span class="ds-field-label">{{ 'Ignore prefix label' | translate }}</span>
           <input class="ds-input ds-mono" type="text" name="prefix" [(ngModel)]="prefixInput" (ngModelChange)="prefixInvalid = false"
-            placeholder="https://dx-lab.eng.it/" [attr.aria-invalid]="prefixInvalid" />
+            placeholder="https://data.example.org/" [attr.aria-invalid]="prefixInvalid" />
         </label>
         <button type="submit" class="ds-ghost-button" [disabled]="!!busyUrl || !prefixInput.trim()">{{ 'Ignore prefix' | translate }}</button>
       </form>

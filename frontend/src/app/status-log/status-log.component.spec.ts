@@ -218,21 +218,21 @@ describe('StatusLogComponent', () => {
       restoreStatusLogUrl: (url: string, match?: string) => { changes.push(['restore', url, match]); return Promise.resolve([]); },
     });
     await component.search();
-    for (const bad of ['', 'dx-lab.eng.it', 'https://'])
+    for (const bad of ['', 'data.example.org', 'https://'])
       await component.ignorePrefix(bad);
     expect(component.prefixInvalid).toBe(true);
     expect(changes).toEqual([]);
-    component.prefixInput = ' https://dx-lab.eng.it/ ';
+    component.prefixInput = ' https://data.example.org/ ';
     await component.ignorePrefix(component.prefixInput);
-    expect(changes).toEqual([['ignore', 'https://dx-lab.eng.it/', 'prefix']]);
+    expect(changes).toEqual([['ignore', 'https://data.example.org/', 'prefix']]);
     expect([component.prefixInvalid, component.prefixInput]).toEqual([false, '']);
     expect(calls.length).toBe(2); // the first page again
-    await component.restore('https://dx-lab.eng.it/', 'prefix');
-    expect(changes[1]).toEqual(['restore', 'https://dx-lab.eng.it/', 'prefix']);
+    await component.restore('https://data.example.org/', 'prefix');
+    expect(changes[1]).toEqual(['restore', 'https://data.example.org/', 'prefix']);
   });
 
   it('the domain of a request as a prefix', () => {
-    expect(StatusLogComponent.domainPrefix('https://dx-lab.eng.it/api/v1/x?y=1')).toBe('https://dx-lab.eng.it/');
+    expect(StatusLogComponent.domainPrefix('https://data.example.org/api/v1/x?y=1')).toBe('https://data.example.org/');
     expect(StatusLogComponent.domainPrefix('http://localhost:5500/api/map')).toBe('http://localhost:5500/');
     expect(StatusLogComponent.domainPrefix('/relative')).toBeUndefined();
     expect(StatusLogComponent.domainPrefix(undefined)).toBeUndefined();

@@ -284,7 +284,7 @@
   "Status log successes since": "Successful requests are collected since {{successes}} (except those already deleted after the retention period).",
   "Ignore prefix label": "Ignore the urls that begin with",
   "Ignore prefix": "Ignore prefix",
-  "Invalid prefix": "A prefix needs at least the scheme and the host, e.g. https://dx-lab.eng.it/",
+  "Invalid prefix": "A prefix needs at least the scheme and the host, e.g. https://data.example.org/",
   "Prefix": "prefix",
   "Prefix info": "Every url that begins with it is ignored",
   "Ignored by prefix": "Its url begins with the ignored prefix {{prefix}}",
