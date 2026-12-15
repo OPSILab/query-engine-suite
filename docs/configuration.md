@@ -68,8 +68,8 @@ On the same machine, give each its own: `sourceConnectorPort` and `queryEnginePo
 | `elasticsearchConnectorConfig.indices`, `pollInterval`, `batchSize` | `[]`, 1 day, `1000` | the [Elasticsearch / OpenSearch indices](elasticsearch-connector.html) read |
 | `kafkaConnectorConfig.topics`, `clientId`, `batchSize`, `retryInterval` | `[]`, `source-connector`, `500`, 1 minute | the [Kafka topics](kafka-connector.html) read (a consumer each, not polled) |
 | `queryAllowedExtensions` | `["csv", "json", "geojson"]` | the MinIO files read; add `"parquet"` for the [Parquet files](source-connector.html#parquet-files) |
-| `getMapEndpoint`, `mapEndpoint`, `parseEndpoint` | | the Data Model Mapper |
-| `sessionEndpoint`, `reportEndpoint`, `feedbackEndpoint` | `…/api/output?`, `…/api/reportSync`, `…/api/feedback` | the [streamed session](orion-notifications.html#flow-of-one-notification) |
+| `dmmBaseUrl` | | the Data Model Mapper, without `/api` (e.g. `http://dmm:5500`): its APIs are this address + `/api/map/transform` (`mapEndpoint`), `/api/parse` (`parseEndpoint`), `/api/map` (`getMapEndpoint`), `/api/output?` (`sessionEndpoint`), `/api/reportSync` (`reportEndpoint`) and `/api/feedback` (`feedbackEndpoint`; the last two: the [streamed session](orion-notifications.html#flow-of-one-notification)) |
+| `mapEndpoint`, `parseEndpoint`, `getMapEndpoint`, `sessionEndpoint`, `reportEndpoint`, `feedbackEndpoint` | `dmmBaseUrl` + the path | one of them set wins over `dmmBaseUrl` (e.g. behind a proxy with other paths). Neither set: `http://localhost:5500/…` for the last four, none for `mapEndpoint` and `parseEndpoint` (as before `dmmBaseUrl`) |
 | `dmmSessionLostTimeoutMs` | `300000` | give up when the mapper does not know the session for this long |
 | `dmmNoProgressTimeoutMs` | `1800000` | give up when the session does not move for this long |
 | `mapID` | | default map for Orion notifications (when neither the url nor the entity gives one) |

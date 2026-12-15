@@ -57,7 +57,7 @@ Requests whose url is uninteresting (a health check, a whole domain) can be hidd
 ![Ignored urls](assets/img/status-log-ignored.png)
 
 - **Exact url** or **prefix** (`match: "prefix"`): a prefix covers every url beginning with it, e.g.
-  `https://dx-lab.eng.it/` for a whole domain (a prefix ending with `/` also covers the url without it). A prefix must
+  `https://data.example.org/` for a whole domain (a prefix ending with `/` also covers the url without it). A prefix must
   contain at least scheme and host, so that it cannot hide everything.
 - Compared with the `url` of the record (without the query params the connector added), case sensitive.
 - Without a `url` filter the ignored requests are left out (date filters don't bring them back) and

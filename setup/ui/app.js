@@ -30,7 +30,11 @@
             driverInstalled: "Driver {pkg} installato in: {where}.", driverPartly: "Manca ancora in: {where}.",
             driverInstall: "Installa il driver su questo computer", driverInstalling: "Installazione in corso, può richiedere qualche minuto…",
             driverDone: "Installato: riavvia il Source-Connector e il Query-Engine perché lo usino.", driverFailed: "Installazione non riuscita",
-            driverDocker: "Con Docker un'installazione qui non entra nei container: costruisci le immagini con --build-arg SQL_DRIVERS=\"{pkg}\" (vedi la documentazione del connettore SQL)."
+            driverDocker: "Con Docker un'installazione qui non entra nei container: costruisci le immagini con --build-arg SQL_DRIVERS=\"{pkg}\" (vedi la documentazione del connettore SQL).",
+            search: "Cerca un'impostazione (Ctrl+K)", searchTitle: "Impostazioni trovate", searchNone: "Nessuna impostazione trovata.",
+            searchHidden: "Trovate anche queste, non attive ora perché dipendono da un'altra impostazione (es. un connettore spento):",
+            searchHint: "Cerca in tutti i passi, opzioni avanzate comprese, per nome, descrizione o chiave dei file (es. mapID, statusLog, presetSearches).",
+            goToStep: "Vai al passo", advancedBadge: "avanzata", clearSearch: "Chiudi la ricerca", removedKey: "rimossa dal file"
         },
         en: {
             subtitle: "Guided setup", next: "Next", back: "Back", test: "Test", testing: "Testing…",
@@ -57,7 +61,11 @@
             driverInstalled: "Driver {pkg} installed in: {where}.", driverPartly: "Still missing in: {where}.",
             driverInstall: "Install the driver on this computer", driverInstalling: "Installing, it can take a few minutes…",
             driverDone: "Installed: restart the Source-Connector and the Query-Engine so that they use it.", driverFailed: "Installation failed",
-            driverDocker: "With Docker an installation here does not get into the containers: build the images with --build-arg SQL_DRIVERS=\"{pkg}\" (see the documentation of the SQL connector)."
+            driverDocker: "With Docker an installation here does not get into the containers: build the images with --build-arg SQL_DRIVERS=\"{pkg}\" (see the documentation of the SQL connector).",
+            search: "Search a setting (Ctrl+K)", searchTitle: "Settings found", searchNone: "No setting found.",
+            searchHidden: "These were found too, not active now because they depend on another setting (e.g. a connector off):",
+            searchHint: "Searches every step, advanced options included, by name, description or key of the files (e.g. mapID, statusLog, presetSearches).",
+            goToStep: "Go to the step", advancedBadge: "advanced", clearSearch: "Close the search", removedKey: "removed from the file"
         }
     }
 
@@ -79,7 +87,8 @@
         parts: {},         // field id -> the value of each of its files (partsOf), partsOriginal: as read
         partsOriginal: {},
         partsOpen: {},     // field id -> true: its files shown one by one
-        fetching: {}       // field id -> "wait" | { ok, message } of its fetch button
+        fetching: {},      // field id -> "wait" | { ok, message } of its fetch button
+        query: ""          // the search among the settings (header): not empty, its results instead of the step
     }
 
     const t = key => TEXT[ui.lang][key] || key
@@ -137,6 +146,8 @@
         ui.values = {}; ui.original = {}; ui.computed = {}; ui.replaced = {}
         for (const field of allFields()) {
             let value = readField(field, files)
+            // a key missing in the files: the value the services use then (field.default), not written unless changed
+            if (value === undefined && field.default !== undefined) value = field.default
             if (isComputed(value)) {
                 ui.computed[field.id] = value.$computed
                 value = field.type == "entries" ? [] : ""
@@ -148,7 +159,7 @@
             // the value of each file the field writes (shown with "Per file"; open by itself when they differ)
             const parts = partsOf(field)
             if (parts.length) {
-                const values = parts.map(part => partRead(part, files))
+                const values = parts.map(part => partRead(part, files)).map(v => v === undefined && field.default !== undefined ? field.default : v)
                 ui.parts[field.id] = clone(values)
                 ui.partsOriginal[field.id] = clone(values)
                 ui.partsOpen[field.id] = partsDiffer(field)
@@ -245,8 +256,13 @@
             const value = normalized(field, ui.values[field.id])
             if (value === undefined && field.type == "number") continue
             for (const write of fieldWrites(field, value, files)) {
-                if (write.value === undefined || same(files.get(write.file, ...write.path), write.value)) continue
                 const list = out[write.file]
+                // { file, path, remove: true }: the key removed from the file, when it is there
+                if (write.remove) {
+                    if (files.get(write.file, ...write.path) !== undefined && !list.some(c => same(c.path, write.path))) list.push({ path: write.path, remove: true })
+                    continue
+                }
+                if (write.value === undefined || same(files.get(write.file, ...write.path), write.value)) continue
                 if (!list.some(c => same(c.path, write.path))) list.push({ path: write.path, value: write.value })
             }
         }
@@ -511,7 +527,7 @@
         })
         return el("div", { class: "field" },
             el("div", { class: "card-head" }, el("h2", {}, tr(field.label)),
-                el("button", { type: "button", class: "btn small", onclick: () => { list.push({}); ui.values[field.id] = list; render() } }, "+ " + tr(field.add))),
+                el("button", { type: "button", class: "btn small", onclick: () => { list.push(field.newEntry ? field.newEntry() : {}); ui.values[field.id] = list; render() } }, "+ " + tr(field.add))),
             cards)
     }
 
@@ -559,6 +575,64 @@
         return cards.filter(card => !(card.advanced && !ui.advanced) && card.fields.length).map(card => el("section", { class: "card" },
             card.head ? el("div", { class: "card-head" }, el("h2", {}, card.head), card.check?.button) : null,
             card.fields, card.check ? resultBox(card.check.result) : null))
+    }
+
+    // ---- the search among the settings, as in the settings of VS Code: every field of every step (the advanced ones
+    // too), by its label, help, group, id and the keys it writes in the files (the fields of the entries too)
+
+    const fold = text => String(text ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    const textsOf = item => item && typeof item == "object" ? [item.it, item.en] : [item]
+    function haystack(field, group) {
+        const texts = [field.id, ...textsOf(field.label), ...textsOf(field.help), ...textsOf(group)]
+        for (const [, ...path] of field.keys || field.targets || []) texts.push(path.join("."))
+        for (const part of field.parts || []) texts.push(part.key)
+        for (const option of Array.isArray(field.options) ? field.options : []) texts.push(...textsOf(option.label ?? option))
+        for (const f of field.entry || []) texts.push(f.id, ...textsOf(f.label), ...textsOf(f.help), (f.path || []).join("."))
+        return fold(texts.filter(text => text !== undefined && text !== null && text !== "").join("\n"))
+    }
+    let searchIndex = null
+    function searchResults(query) {
+        if (!searchIndex) {
+            searchIndex = []
+            STEPS.forEach((step, stepIndex) => {
+                let group = null
+                for (const field of step.fields) {
+                    if (field.group) { group = field.group; continue }
+                    if (field.type != "hidden") searchIndex.push({ field, stepIndex, group, text: haystack(field, group) })
+                }
+            })
+        }
+        const terms = fold(query).split(/\s+/).filter(Boolean)
+        return terms.length ? searchIndex.filter(item => terms.every(term => item.text.includes(term))) : []
+    }
+
+    function searchView() {
+        const results = searchResults(ui.query)
+        const active = results.filter(r => visible(r.field)), inactive = results.filter(r => !visible(r.field))
+        const steps = [...new Set(active.map(r => r.stepIndex))]
+        const cards = steps.map(stepIndex => el("section", { class: "card" },
+            el("div", { class: "card-head" }, el("h2", {}, tr(STEPS[stepIndex].title)),
+                el("button", { type: "button", class: "btn small", onclick: () => go(stepIndex) }, t("goToStep") + " →")),
+            active.filter(r => r.stepIndex == stepIndex).map(r => {
+                const block = fieldBlock(r.field)
+                if (!block) return null
+                return el("div", { class: "found" },
+                    r.group || r.field.advanced ? el("div", { class: "crumb" }, r.group ? tr(r.group) : null, r.field.advanced ? el("span", { class: "badge" }, t("advancedBadge")) : null) : null,
+                    block)
+            })))
+        return [
+            !results.length ? el("section", { class: "card" }, el("p", {}, t("searchNone"))) : null,
+            cards,
+            inactive.length ? el("div", { class: "note" }, el("div", {}, t("searchHidden")),
+                el("ul", {}, inactive.map(r => el("li", {}, el("button", { type: "button", class: "btn small link", onclick: () => go(r.stepIndex) }, `${tr(STEPS[r.stepIndex].title)} › ${tr(r.field.label)}`))))) : null
+        ]
+    }
+
+    function setQuery(query) {
+        ui.query = query
+        const box = document.getElementById("search")
+        if (box && box.value != query) box.value = query
+        render()
     }
 
     // what the usual errors of the Test buttons mean
@@ -628,7 +702,7 @@
         const groups = shared ? [["sc", [...all.sc, ...all.qe.filter(c => !all.sc.some(s => same(s.path, c.path)))]], ["fe", all.fe]] : Object.entries(all)
         const blocks = groups.filter(([, list]) => list.length).map(([file, list]) => el("section", { class: "card changes" },
             el("div", { class: "card-head" }, el("h2", {}, shared && file == "sc" ? "Source-Connector + Query-Engine" : NAMES[file]), el("code", { class: "muted" }, ui.server.files[file].target)),
-            el("table", {}, el("tbody", {}, list.map(c => el("tr", {}, el("td", {}, el("code", {}, c.path.join("."))), el("td", {}, shown(c.path, c.value))))))))
+            el("table", {}, el("tbody", {}, list.map(c => el("tr", {}, el("td", {}, el("code", {}, c.path.join("."))), el("td", {}, c.remove ? el("em", { class: "muted" }, t("removedKey")) : shown(c.path, c.value))))))))
         const issues = problems()
         return [
             issues.length ? el("div", { class: "note" }, issues.map(([, message]) => el("div", {}, "⚠ " + message))) : null,
@@ -687,15 +761,28 @@
         document.getElementById("subtitle").textContent = t("subtitle")
         document.title = `Query Engine Suite — ${t("subtitle")}`
         for (const button of document.querySelectorAll("[data-lang]")) button.setAttribute("aria-pressed", button.dataset.lang == ui.lang)
+        const box = document.getElementById("search")
+        if (box) { box.placeholder = t("search"); box.setAttribute("aria-label", t("search")) }
         const step = STEPS[ui.step]
-        document.getElementById("steps").replaceChildren(...STEPS.map((s, i) => el("button", { type: "button", "aria-current": i == ui.step ? "step" : undefined, onclick: () => go(i) },
-            el("span", { class: "num" }, i + 1), el("span", { class: "label" }, tr(s.title)))))
-        const content = step.id == "welcome" ? welcome() : step.id == "summary" ? summaryStep() : stepCards(step)
-        const hasAdvanced = step.fields.some(f => f.advanced)
-        document.getElementById("main").replaceChildren(...[
-            el("h1", {}, tr(step.title)), step.id == "summary" && ui.saved ? null : el("p", { class: "intro" }, tr(step.intro)),
-            hasAdvanced ? el("label", { class: "check", style: "margin-bottom:16px" }, el("input", { type: "checkbox", checked: ui.advanced, onchange: e => { ui.advanced = e.target.checked; render() } }), el("span", {}, t("advanced"))) : null,
-            ...[content].flat(3)].filter(Boolean))
+        const searching = ui.query.trim() != ""
+        // while searching: how many settings each step has among the results
+        const found = searching ? searchResults(ui.query).filter(r => visible(r.field)).reduce((counts, r) => (counts[r.stepIndex] = (counts[r.stepIndex] || 0) + 1, counts), {}) : {}
+        document.getElementById("steps").replaceChildren(...STEPS.map((s, i) => el("button", { type: "button", "aria-current": i == ui.step && !searching ? "step" : undefined, class: searching && !found[i] ? "dim" : undefined, onclick: () => go(i) },
+            el("span", { class: "num" }, i + 1), el("span", { class: "label" }, tr(s.title)), found[i] ? el("span", { class: "count" }, found[i]) : null)))
+        if (searching) {
+            document.getElementById("main").replaceChildren(...[
+                el("div", { class: "card-head" }, el("h1", {}, t("searchTitle")), el("button", { type: "button", class: "btn small", onclick: () => setQuery("") }, t("clearSearch"))),
+                el("p", { class: "intro" }, t("searchHint")),
+                ...[searchView()].flat(3)].filter(Boolean))
+        }
+        else {
+            const content = step.id == "welcome" ? welcome() : step.id == "summary" ? summaryStep() : stepCards(step)
+            const hasAdvanced = step.fields.some(f => f.advanced)
+            document.getElementById("main").replaceChildren(...[
+                el("h1", {}, tr(step.title)), step.id == "summary" && ui.saved ? null : el("p", { class: "intro" }, tr(step.intro)),
+                hasAdvanced ? el("label", { class: "check", style: "margin-bottom:16px" }, el("input", { type: "checkbox", checked: ui.advanced, onchange: e => { ui.advanced = e.target.checked; render() } }), el("span", {}, t("advanced"))) : null,
+                ...[content].flat(3)].filter(Boolean))
+        }
         let nav = document.querySelector(".nav")
         if (!nav) { nav = el("div", { class: "nav" }); document.body.append(nav) }
         const last = ui.step == STEPS.length - 1
@@ -708,6 +795,7 @@
     }
 
     function go(index) {
+        if (ui.query) { ui.query = ""; const box = document.getElementById("search"); if (box) box.value = "" }
         ui.step = Math.max(0, Math.min(STEPS.length - 1, index))
         if (STEPS[ui.step].id != "summary") ui.saved = null
         render()
@@ -721,6 +809,20 @@
             try { localStorage.setItem("qe-setup-lang", ui.lang) } catch { }
             render()
         })
+    const searchBox = document.getElementById("search")
+    if (searchBox) {
+        searchBox.addEventListener("input", () => { if (ui.server) setQuery(searchBox.value) })
+        searchBox.addEventListener("keydown", event => { if (event.key == "Escape") { setQuery(""); searchBox.blur() } })
+    }
+    // Ctrl+K (Cmd+K), or / outside the fields: to the search
+    document.addEventListener("keydown", event => {
+        const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")
+        if ((event.key == "k" || event.key == "K") && (event.ctrlKey || event.metaKey) || event.key == "/" && !typing) {
+            event.preventDefault()
+            searchBox?.focus()
+            searchBox?.select()
+        }
+    })
     window.addEventListener("beforeunload", event => {
         if (ui.server && !ui.saved && changeCount()) { event.preventDefault(); event.returnValue = "" }
     })

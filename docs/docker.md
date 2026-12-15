@@ -38,3 +38,8 @@ docker compose up -d
   and its path with `BASE_HREF`, environment variables of the container ([frontend](frontend.html#settings-of-a-deployment-as-environment-variables-docker)).
 - Tables of Snowflake or BigQuery: their drivers are not in the images; build them with `SQL_DRIVERS` (in the `.env`
   next to `docker-compose.yml`, e.g. `SQL_DRIVERS=snowflake-sdk`), see the [SQL connector](sql-connector.html).
+- Login to the MinIO console with Keycloak (optional, the `minio` service of the compose files of Query-Engine and
+  Source-Connector): `MINIO_OPENID_CONFIG_URL` (e.g.
+  `https://keycloak.example.org/auth/realms/<realm>/.well-known/openid-configuration`) and `MINIO_OPENID_CLIENT_SECRET`
+  (the secret of the client `minio-app`) in the `.env` next to `docker-compose.yml`; not set: the console with the
+  MinIO users only.
