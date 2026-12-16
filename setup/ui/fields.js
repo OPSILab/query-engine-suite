@@ -41,7 +41,7 @@
         { id: "minio", flag: "minioConnector", label: L("File su MinIO (JSON, CSV, GeoJSON, Parquet)", "MinIO files (JSON, CSV, GeoJSON, Parquet)") },
         { id: "orion", flag: "orionConnector", label: L("Orion (metadati con i riferimenti ai dati da scaricare, es. distribuzioni DCAT-AP; i dati trasformati dal Data Model Mapper se hanno una mappa)", "Orion (metadata with the references to the data to download, e.g. DCAT-AP distributions; the data mapped by the Data Model Mapper when they have a map)") },
         { id: "api", flag: "apiConnector", label: L("API esterne (REST)", "External APIs (REST)") },
-        { id: "sql", flag: "sqlConnector", label: L("Database e tabelle (PostgreSQL, MySQL, SQL Server, Oracle, ClickHouse, Druid, Pinot, DuckDB..., Google Sheets, Delta Lake, Iceberg)", "Databases and tables (PostgreSQL, MySQL, SQL Server, Oracle, ClickHouse, Druid, Pinot, DuckDB..., Google Sheets, Delta Lake, Iceberg)"), extra: true },
+        { id: "sql", flag: "sqlConnector", label: L("Database e tabelle (PostgreSQL, MySQL, SQL Server, Oracle, ClickHouse, Druid, Pinot, DuckDB..., Google Sheets, Delta Lake, Iceberg, Hudi, Hive)", "Databases and tables (PostgreSQL, MySQL, SQL Server, Oracle, ClickHouse, Druid, Pinot, DuckDB..., Google Sheets, Delta Lake, Iceberg, Hudi, Hive)"), extra: true },
         { id: "mongodb", flag: "mongodbConnector", label: L("Altri server MongoDB", "Other MongoDB servers"), extra: true },
         { id: "redis", flag: "redisConnector", label: L("Redis (chiavi e stream)", "Redis (keys and streams)"), extra: true },
         { id: "cassandra", flag: "cassandraConnector", label: L("Cassandra", "Cassandra"), extra: true },
@@ -118,10 +118,10 @@
     // the databases of the SQL connector (utils/sqlClients.js); not SQL: Google Sheets, Delta Lake, Iceberg (utils/tableSources.js)
     const SQL_CLIENTS = [["postgres", "PostgreSQL"], ["redshift", "Amazon Redshift"], ["mysql", "MySQL"], ["mariadb", "MariaDB / SingleStore"], ["mssql", "SQL Server"], ["oracle", "Oracle"],
         ["clickhouse", "ClickHouse"], ["snowflake", "Snowflake"], ["bigquery", "BigQuery"], ["druid", "Apache Druid"], ["pinot", "Apache Pinot"], ["duckdb", "DuckDB"], ["exasol", "Exasol"], ["ignite", "Apache Ignite"],
-        ["googlesheets", "Google Sheets"], ["deltalake", "Delta Lake (MinIO / S3)"], ["iceberg", "Iceberg (MinIO / S3)"]]
+        ["googlesheets", "Google Sheets"], ["deltalake", "Delta Lake (MinIO / S3)"], ["iceberg", "Iceberg (MinIO / S3)"], ["hudi", "Hudi (MinIO / S3)"], ["hive", "Hive: cartelle di Parquet (MinIO / S3)"]]
     const OPTIONAL_DRIVERS = ["snowflake", "bigquery", "duckdb", "exasol", "ignite"]
-    const NOT_SQL = ["googlesheets", "deltalake", "iceberg"]
-    const LAKE = ["deltalake", "iceberg"]
+    const NOT_SQL = ["googlesheets", "deltalake", "iceberg", "hudi", "hive"]
+    const LAKE = ["deltalake", "iceberg", "hudi", "hive"]
     const is = (...kinds) => e => kinds.includes(e.client)
     const not = (...kinds) => e => !kinds.includes(e.client)
     const SQL_ENTRY = [
@@ -148,7 +148,7 @@
         { id: "cache", path: ["connection", "options", "cache"], type: "text", label: L("Cache per le query (facoltativa)", "Cache for the queries (optional)"), when: is("ignite"), help: L("Vuoto: quella della tabella (SQL_<SCHEMA>_<TABELLA>); necessaria con una query", "Empty: that of the table (SQL_<SCHEMA>_<TABLE>); needed with a query") },
         { id: "table", path: ["table"], type: "text", label: L("Tabella (schema.tabella)", "Table (schema.table)"), help: L("Oppure una query qui sotto", "Or a query below"), when: not(...NOT_SQL) },
         { id: "sheet", path: ["table"], type: "text", required: true, label: L("Foglio", "Sheet"), when: is("googlesheets"), help: L("Il nome del foglio, es. Foglio1, o un intervallo, es. Foglio1!A1:F; la prima riga sono i nomi delle colonne", "The name of the sheet, e.g. Sheet1, or a range, e.g. Sheet1!A1:F; the first row holds the names of the columns") },
-        { id: "folder", path: ["table"], type: "text", required: true, label: L("Cartella della tabella nel bucket", "Folder of the table in the bucket"), when: is(...LAKE), help: L("Quella con _delta_log (Delta Lake) o metadata/ (Iceberg), es. warehouse/vendite", "The one with _delta_log (Delta Lake) or metadata/ (Iceberg), e.g. warehouse/sales") },
+        { id: "folder", path: ["table"], type: "text", required: true, label: L("Cartella della tabella nel bucket", "Folder of the table in the bucket"), when: is(...LAKE), help: L("Quella con _delta_log (Delta Lake), metadata/ (Iceberg) o .hoodie (Hudi); Hive: la cartella con le sottocartelle anno=2026/..., es. warehouse/vendite", "The one with _delta_log (Delta Lake), metadata/ (Iceberg) or .hoodie (Hudi); Hive: the folder with the year=2026/... folders, e.g. warehouse/sales") },
         { id: "query", path: ["query"], type: "text", label: L("Query (una SELECT, in alternativa alla tabella)", "Query (one SELECT, instead of the table)"), when: not(...NOT_SQL) },
         { id: "idColumn", path: ["idColumn"], type: "text", label: L("Colonna identificativa (facoltativa)", "Id column (optional)") },
         { id: "incrementalColumn", path: ["incrementalColumn"], type: "text", label: L("Colonna incrementale (facoltativa)", "Incremental column (optional)"), help: L("Una data di modifica o un numero crescente: legge solo le righe nuove", "A change date or a growing number: reads only the new rows"), when: not(...NOT_SQL) },
@@ -566,7 +566,7 @@
                 { id: "ssMaxStreamEntries", type: "number", label: L("Ultime voci lette per stream Redis", "Latest entries read per Redis stream"), targets: [["qe", "simpleSearchOptions", "maxStreamEntries"]], advanced: true, when: v => v.connector_redis },
                 { id: "ssMaxCassandraRows", type: "number", label: L("Righe lette per tabella Cassandra", "Rows read per Cassandra table"), targets: [["qe", "simpleSearchOptions", "maxCassandraRows"]], advanced: true, when: v => v.connector_cassandra },
                 { id: "ssMaxMongoDocs", type: "number", label: L("Documenti letti per sorgente MongoDB", "Documents read per MongoDB source"), targets: [["qe", "simpleSearchOptions", "maxMongoDocs"]], advanced: true, when: v => v.connector_mongodb },
-                { id: "ssMaxTableRows", type: "number", label: L("Righe lette per Google Sheets, Delta Lake, Iceberg", "Rows read per Google Sheets, Delta Lake, Iceberg"), targets: [["qe", "simpleSearchOptions", "maxTableRows"]], advanced: true, when: v => v.connector_sql },
+                { id: "ssMaxTableRows", type: "number", label: L("Righe lette per Google Sheets, Delta Lake, Iceberg, Hudi, Hive", "Rows read per Google Sheets, Delta Lake, Iceberg, Hudi, Hive"), targets: [["qe", "simpleSearchOptions", "maxTableRows"]], advanced: true, when: v => v.connector_sql },
                 { id: "ssMaxKafkaMessages", type: "number", label: L("Ultimi messaggi letti per partizione Kafka", "Latest messages read per Kafka partition"), targets: [["qe", "simpleSearchOptions", "maxKafkaMessages"]], advanced: true, when: v => v.connector_kafka },
                 { group: L("Modalità di interrogazione attive", "Query modes on"), advanced: true },
                 { id: "qmSimpleSearch", type: "checkbox", default: true, label: L("Simple search", "Simple search"), targets: both("queryOptions", "simpleSearch"), advanced: true },
