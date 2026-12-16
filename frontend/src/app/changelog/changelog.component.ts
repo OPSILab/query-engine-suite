@@ -4,7 +4,7 @@ import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { renderMarkdown } from './markdown';
 
-/** A week of assets/changelog/index.json: its files are assets/changelog/<lang>/<week>.md */
+/** A week of assets/changelog/index.json ("2026-W51"): its files are assets/changelog/<lang>/<year>/W<nn>.md */
 export interface ChangelogWeek {
   week: string;
   from?: string;
@@ -27,6 +27,9 @@ const LANGUAGE_KEY = 'qe.changelogLanguage';
 })
 export class ChangelogComponent implements OnInit {
   weeks: ChangelogWeek[] = [];
+  /** the years of the weeks, newest first; the weeks shown are those of `year` */
+  years: string[] = [];
+  year = '';
   selected?: ChangelogWeek;
   language: ChangelogLanguage;
   html = '';
@@ -66,10 +69,29 @@ export class ChangelogComponent implements OnInit {
     } catch {
       this.weeks = [];
     }
+    this.years = [...new Set(this.weeks.map(w => w.week.slice(0, 4)))].sort().reverse();
+    this.year = this.years[0] || '';
     this.selected = this.weeks[0];
     if (this.selected) await this.show();
     else this.loading = false;
     this.cdr.markForCheck();
+  }
+
+  /** the weeks of the year chosen */
+  get weeksOfYear(): ChangelogWeek[] {
+    return this.weeks.filter(w => w.week.startsWith(this.year + '-'));
+  }
+
+  /** another year: its newest week */
+  async chooseYear(year: string): Promise<void> {
+    this.year = year;
+    this.selected = this.weeksOfYear[0] || this.selected;
+    await this.show();
+  }
+
+  /** the file of a week in a language: assets/changelog/it/2026/W51.md */
+  static fileOf(week: string, language: ChangelogLanguage): string {
+    return `assets/changelog/${language}/${week.slice(0, 4)}/${week.slice(5)}.md`;
   }
 
   periodOf(week: ChangelogWeek): string {
@@ -98,7 +120,7 @@ export class ChangelogComponent implements OnInit {
     this.error = '';
     this.cdr.markForCheck();
     const other: ChangelogLanguage = this.language === 'it' ? 'en' : 'it';
-    const read = (language: ChangelogLanguage) => firstValueFrom(this.http.get(`assets/changelog/${language}/${this.selected!.week}.md`, { responseType: 'text' }));
+    const read = (language: ChangelogLanguage) => firstValueFrom(this.http.get(ChangelogComponent.fileOf(this.selected!.week, language), { responseType: 'text' }));
     try {
       this.html = renderMarkdown(await read(this.language));
       this.fallback = false;

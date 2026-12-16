@@ -17,14 +17,24 @@
   } @else {
   <section class="ap-card cl-card">
     <div class="cl-bar">
-      <label class="ap-field cl-week">
-        <span>{{ 'Changelog week' | translate }}</span>
-        <select class="ds-select" [value]="selected?.week" (change)="choose($any($event.target).value)">
-          @for (week of weeks; track week.week) {
-          <option [value]="week.week" [selected]="week.week === selected?.week">{{ week.week }}{{ periodOf(week) ? ' · ' + periodOf(week) : '' }}</option>
+      <div class="cl-selects">
+      <label class="ap-field cl-year">
+        <span>{{ 'Changelog year' | translate }}</span>
+        <select class="ds-select" [value]="year" (change)="chooseYear($any($event.target).value)">
+          @for (y of years; track y) {
+          <option [value]="y" [selected]="y === year">{{ y }}</option>
           }
         </select>
       </label>
+      <label class="ap-field cl-week">
+        <span>{{ 'Changelog week' | translate }}</span>
+        <select class="ds-select" [value]="selected?.week" (change)="choose($any($event.target).value)">
+          @for (week of weeksOfYear; track week.week) {
+          <option [value]="week.week" [selected]="week.week === selected?.week">{{ week.week.slice(5) }}{{ periodOf(week) ? ' · ' + periodOf(week) : '' }}</option>
+          }
+        </select>
+      </label>
+      </div>
       <div class="cl-languages" role="group" [attr.aria-label]="'Changelog language' | translate">
         <button type="button" class="ds-ghost-button" [class.cl-active]="language === 'it'" [attr.aria-pressed]="language === 'it'" (click)="setLanguage('it')">Italiano</button>
         <button type="button" class="ds-ghost-button" [class.cl-active]="language === 'en'" [attr.aria-pressed]="language === 'en'" (click)="setLanguage('en')">English</button>

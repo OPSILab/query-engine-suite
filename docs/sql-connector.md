@@ -10,7 +10,8 @@ of the `sql` collection: then the Advanced search, the suggestions, the aggregat
 other data, with no schema to declare. Supported: **PostgreSQL**, **Redshift**, **MySQL**, **MariaDB** (SingleStore
 too, it speaks MySQL), **SQL Server**, **Oracle** (12c and later), **ClickHouse**, **Snowflake**, **BigQuery**,
 **Apache Druid**, **Apache Pinot**, **DuckDB**, **Exasol**, **Apache Ignite**. And tables that are not SQL, read whole
-at every poll: **Google Sheets**, **Delta Lake** and **Iceberg** tables on MinIO / S3 ([below](#tables-that-are-not-sql)).
+at every poll: **Google Sheets**; **Delta Lake**, **Iceberg** and **Hudi** tables and **Hive** partitioned folders on
+MinIO / S3 ([below](#tables-that-are-not-sql)).
 
 | `client` | Driver | Notes |
 |---|---|---|
@@ -51,7 +52,7 @@ the first run on a real server is worth a look at the log. Druid and Pinot are t
 
 ## Tables that are not SQL
 
-`client` `googlesheets`, `deltalake`, `iceberg` (`utils/tableSources.js`): a `table`, no `query` and no
+`client` `googlesheets`, `deltalake`, `iceberg`, `hudi`, `hive` (`utils/tableSources.js`): a `table`, no `query` and no
 `incrementalColumn`; every poll reads the whole table and replaces what was stored for it (`idColumn` as for the
 others).
 
@@ -59,6 +60,8 @@ others).
 |---|---|---|
 | `googlesheets` | `database`: the id of the spreadsheet (`docs.google.com/spreadsheets/d/<id>/`); `apiKey` (a sheet anyone with the link can see), or a service account the sheet is shared with: `options.credentials` (`{ client_email, private_key }`) or `options.keyFilename` | the sheet (`"Sheet1"`) or a range (`"Sheet1!A1:F"`). The first row holds the names of the columns (an empty one: its letter, a repeated one: `name_2`); empty rows and cells are left out; numbers as numbers, dates as the sheet shows them |
 | `deltalake` | MinIO / S3: `host`, `port`, `ssl`, `user` the access key, `password` the secret key, `database` the bucket | the folder of the table (the one with `_delta_log`). The Parquet files of the current version (the last checkpoint, then the commits after it), with the values of the partition columns. Not supported, with an error: deletion vectors, column mapping |
+| `hudi` | as `deltalake` | the folder of the table (the one with `.hoodie`). Copy-on-write: the base file of the latest completed commit of each file group; the groups replaced by clustering or insert overwrite and the failed writes left out. Every table version (timeline in `.hoodie/` or `.hoodie/timeline/`). Merge-on-read only when compacted (without log files: an error otherwise). The `_hoodie_*` columns are kept |
+| `hive` | as `deltalake` | the folder of the table, partitioned Hive style (`year=2026/city=Rome/…`), without a metastore: every Parquet file in it (with `.parquet` or not), the partition columns from the folders (as text, `__HIVE_DEFAULT_PARTITION__` null); hidden files and folders (`_SUCCESS`, `.crc`, `_temporary`) left out. Not supported: ORC, text and the other formats |
 | `iceberg` | as `deltalake` | the folder of the table (the one with `metadata/`). The Parquet data files of the current snapshot (metadata file, manifest list, manifests). Not supported, with an error: row-level deletes (delete files), data files other than Parquet. No catalog is needed: the files are read directly |
 
 ```js

@@ -14,7 +14,7 @@
 //   maxRedisKeys, maxStreamEntries, maxCassandraRows, maxMongoDocs, maxKafkaMessages   keys, latest stream entries,
 //                            rows, documents, latest messages per partition read per source
 //   maxTableRows             rows read per table of the sql connector that is not SQL (Google Sheets, Delta Lake,
-//                            Iceberg: read and compared here)
+//                            Iceberg, Hudi, Hive: read and compared here)
 //   maxPages                 pages read from a paginated API
 //   maxOrionEntities         Orion entities downloaded per search
 //   maxResults               matching records returned by the live sources

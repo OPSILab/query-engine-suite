@@ -68,7 +68,7 @@ async function searchSql(entry, value, { add, full, warnings, options }) {
     try {
         session = await withTimeout(sqlClients.open(entry.client, entry.connection), options.timeout, "connection")
         if (sqlClients.clientOf(entry.client).rows) {
-            // not SQL (Google Sheets, Delta Lake, Iceberg): the rows read, at most maxTableRows, compared here
+            // not SQL (Google Sheets, Delta Lake, Iceberg, Hudi, Hive): the rows read, at most maxTableRows, compared here
             const max = options.maxTableRows
             let read = 0
             const pages = session.pages(entry, Math.min(1000, max))

@@ -480,5 +480,6 @@
   "Changelog week": "Week",
   "Changelog language": "Language of the changelog",
   "Changelog other language": "This week is not written in the language chosen: here it is in the other one.",
-  "Changelog not found": "The changelog of this week could not be read."
+  "Changelog not found": "The changelog of this week could not be read.",
+  "Changelog year": "Year"
 }

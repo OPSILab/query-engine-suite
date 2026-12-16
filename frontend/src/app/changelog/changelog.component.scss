@@ -6,8 +6,16 @@
   justify-content: space-between;
   margin-bottom: 8px;
 }
+.cl-selects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.cl-year {
+  min-width: 110px;
+}
 .cl-week select {
-  min-width: 240px;
+  min-width: 220px;
 }
 .cl-languages {
   display: flex;

@@ -17,9 +17,9 @@ describe('the Changelog page', () => {
   it('the newest week in the language of the site; another week, another language (remembered)', async () => {
     const component = new ChangelogComponent(http({
       'assets/changelog/index.json': index,
-      'assets/changelog/en/2026-W51.md': '# Week 51\n\n- **new** connector',
-      'assets/changelog/it/2026-W51.md': '# Settimana 51',
-      'assets/changelog/en/2026-W50.md': '# Week 50',
+      'assets/changelog/en/2026/W51.md': '# Week 51\n\n- **new** connector',
+      'assets/changelog/it/2026/W51.md': '# Settimana 51',
+      'assets/changelog/en/2026/W50.md': '# Week 50',
     }), translate('en'), cdr);
     await component.ngOnInit();
     expect(component.weeks.map(w => w.week)).toEqual(['2026-W51', '2026-W50']);
@@ -32,6 +32,19 @@ describe('the Changelog page', () => {
     await component.choose('2026-W51');
     expect([component.html, component.fallback]).toEqual(['<h2>Settimana 51</h2>', false]);
     expect(ChangelogComponent.initialLanguage('en')).toBe('it');
+  });
+
+  it('the weeks by year, newest first: another year opens its newest week', async () => {
+    const component = new ChangelogComponent(http({
+      'assets/changelog/index.json': { weeks: [{ week: '2027-W01' }, { week: '2026-W52' }, { week: '2026-W51' }] },
+      'assets/changelog/en/2027/W01.md': '# Week 1',
+      'assets/changelog/en/2026/W52.md': '# Week 52',
+    }), translate('en'), cdr);
+    await component.ngOnInit();
+    expect([component.years, component.year, component.weeksOfYear.map(w => w.week)]).toEqual([['2027', '2026'], '2027', ['2027-W01']]);
+    await component.chooseYear('2026');
+    expect([component.selected?.week, component.weeksOfYear.length, component.html]).toEqual(['2026-W52', 2, '<h2>Week 52</h2>']);
+    expect(ChangelogComponent.fileOf('2026-W51', 'it')).toBe('assets/changelog/it/2026/W51.md');
   });
 
   it('no index: empty; a week without files: an error', async () => {

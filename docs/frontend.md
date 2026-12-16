@@ -173,9 +173,10 @@ in that browser (`localStorage`, `qe.presetSearchesLayout`) and applies only whi
 the default (choosing it again forgets the choice, so a later change of `config.json` applies again). Without a login
 the icons are not shown and the layout is the one of `config.json`.
 
-**Changelog.** The files are in `frontend/src/assets/changelog/` (`it/2026-W51.md`, `en/2026-W51.md`...), so that
-the image of the frontend has them; `index.json` lists the weeks, newest first (`{ "week": "2026-W51", "from":
-"2026-12-14", "to": "2026-12-20" }`). The page shows the newest one, in the language of the site (the choice of
+**Changelog.** The files are in `frontend/src/assets/changelog/`, by language and year (`it/2026/W51.md`,
+`en/2026/W51.md`...), so that the image of the frontend has them; `index.json` lists every week, newest first, with no
+limit (`{ "week": "2026-W51", "from": "2026-12-14", "to": "2026-12-20" }`). The page shows the years and the weeks of
+the year chosen, the newest one first, in the language of the site (the choice of
 Italiano / English is remembered in the browser); a week missing in one language is shown in the other. The Markdown
 is shown as text, headings, lists, `code`, bold, italic and links: no HTML of the files gets into the page.
 
