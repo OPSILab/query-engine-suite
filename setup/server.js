@@ -14,6 +14,7 @@ const { exec } = require("child_process")
 const files = require("./lib/files")
 const checks = require("./lib/checks")
 const drivers = require("./lib/drivers")
+const plugins = require("./lib/plugins")
 
 const ROOT = path.resolve(__dirname, "..")
 const UI = path.join(__dirname, "ui")
@@ -101,6 +102,9 @@ function createServer(root = ROOT, { onQuit = () => process.exit(0), installDriv
                 send(res, 200, { ok: true })
                 return setTimeout(onQuit, 200)
             }
+            // the fields of the plugins (their wizard.js), before fields.js
+            if (req.method == "GET" && url.pathname == "/plugins.js")
+                return send(res, 200, plugins.wizardScript(root), TYPES[".js"])
             if (req.method == "GET") {
                 const file = url.pathname == "/" ? "index.html" : url.pathname.replace(/^\/+/, "")
                 const full = path.resolve(UI, file)

@@ -37,16 +37,12 @@
         { value: false, label: L("Verifica il token (login obbligatorio) - disableAuth: false", "Verifies the token (login required) - disableAuth: false") },
         { value: true, label: L("Nessuna verifica (nessun login, o facoltativo) - disableAuth: true", "No verification (no login, or optional) - disableAuth: true") }]
 
-    const CONNECTORS = [
+    // the connectors of the core (those of the plugins: below, PLUGIN_CONNECTORS); sql: its label made with the databases of the plugins
+    const CORE_CONNECTORS = [
         { id: "minio", flag: "minioConnector", label: L("File su MinIO (JSON, CSV, GeoJSON, Parquet)", "MinIO files (JSON, CSV, GeoJSON, Parquet)") },
         { id: "orion", flag: "orionConnector", label: L("Orion (metadati con i riferimenti ai dati da scaricare, es. distribuzioni DCAT-AP; i dati trasformati dal Data Model Mapper se hanno una mappa)", "Orion (metadata with the references to the data to download, e.g. DCAT-AP distributions; the data mapped by the Data Model Mapper when they have a map)") },
         { id: "api", flag: "apiConnector", label: L("API esterne (REST)", "External APIs (REST)") },
-        { id: "sql", flag: "sqlConnector", label: L("Database e tabelle (PostgreSQL, MySQL, SQL Server, Oracle, SAP HANA, Db2, ClickHouse, Druid, Pinot, DuckDB, InfluxDB..., Google Sheets, Delta Lake, Iceberg, Hudi, Hive, Prometheus, Loki)", "Databases and tables (PostgreSQL, MySQL, SQL Server, Oracle, SAP HANA, Db2, ClickHouse, Druid, Pinot, DuckDB, InfluxDB..., Google Sheets, Delta Lake, Iceberg, Hudi, Hive, Prometheus, Loki)"), extra: true },
-        { id: "mongodb", flag: "mongodbConnector", label: L("Altri server MongoDB", "Other MongoDB servers"), extra: true },
-        { id: "redis", flag: "redisConnector", label: L("Redis (chiavi e stream)", "Redis (keys and streams)"), extra: true },
-        { id: "cassandra", flag: "cassandraConnector", label: L("Cassandra", "Cassandra"), extra: true },
-        { id: "elasticsearch", flag: "elasticsearchConnector", label: L("Elasticsearch / OpenSearch", "Elasticsearch / OpenSearch"), extra: true },
-        { id: "kafka", flag: "kafkaConnector", label: L("Kafka (anche Debezium)", "Kafka (Debezium too)"), extra: true }
+        { id: "sql", flag: "sqlConnector", label: null, extra: true }
     ]
 
     // ---- the entries of the connectors
@@ -115,50 +111,74 @@
     ]
     function authOf(e) { return API_ENTRY.find(f => f.id == "auth").read(e) }
 
-    // the databases of the SQL connector (utils/sqlClients.js); not SQL: Google Sheets, Delta Lake, Iceberg, Hudi, Hive, Prometheus, Loki (utils/tableSources.js)
-    const SQL_CLIENTS = [["postgres", "PostgreSQL"], ["redshift", "Amazon Redshift"], ["mysql", "MySQL"], ["mariadb", "MariaDB"], ["singlestore", "SingleStore"], ["mssql", "SQL Server"], ["oracle", "Oracle"],
-        ["clickhouse", "ClickHouse"], ["snowflake", "Snowflake"], ["bigquery", "BigQuery"], ["druid", "Apache Druid"], ["pinot", "Apache Pinot"], ["duckdb", "DuckDB"], ["exasol", "Exasol"], ["ignite", "Apache Ignite"],
-        ["vertica", "Vertica"], ["hana", "SAP HANA"], ["db2", "IBM Db2"], ["influxdb", "InfluxDB 3 (SQL)"],
-        ["googlesheets", "Google Sheets"], ["deltalake", "Delta Lake (MinIO / S3)"], ["iceberg", "Iceberg (MinIO / S3)"], ["hudi", "Hudi (MinIO / S3)"], ["hive", "Hive: cartelle di Parquet (MinIO / S3)"],
-        ["prometheus", "Prometheus: metriche (PromQL)"], ["loki", "Loki: log (LogQL)"]]
-    const OPTIONAL_DRIVERS = ["snowflake", "bigquery", "duckdb", "exasol", "ignite", "vertica", "hana", "db2"]
-    const SERIES = ["prometheus", "loki"]
-    const NOT_SQL = ["googlesheets", "deltalake", "iceberg", "hudi", "hive", ...SERIES]
-    const LAKE = ["deltalake", "iceberg", "hudi", "hive"]
+    // ---- the plugins (Source-Connector/plugins/<id>/wizard.js, served as /plugins.js by setup/server.js before this
+    // file): the databases and the tables of the SQL connector with their fields, the connectors of the other sources
+
     const is = (...kinds) => e => kinds.includes(e.client)
     const not = (...kinds) => e => !kinds.includes(e.client)
+    const PLUGINS = (window.SETUP_PLUGINS || []).map(plugin => {
+        try {
+            return { id: plugin.id, ...plugin.make({ L, is, not, both, simpleSearchEntry }) }
+        }
+        catch (error) {
+            console.error(`plugin ${plugin.id}: ${error.message}`)
+            return { id: plugin.id }
+        }
+    })
+    const byRank = (a, b) => (a.rank ?? 1000) - (b.rank ?? 1000)
+    // the databases of the SQL connector (utils/sqlClients.js), with their flags
+    const CLIENTS = PLUGINS.flatMap(plugin => plugin.sqlClients || []).sort(byRank)
+    const kinds = test => CLIENTS.filter(test).map(client => client.value)
+    const SQL_CLIENTS = CLIENTS.map(client => [client.value, client.label])
+    const OPTIONAL_DRIVERS = kinds(client => client.optionalDriver)
+    const SERIES = kinds(client => client.series)
+    const LAKE = kinds(client => client.lake)
+    const NOT_SQL = kinds(client => client.rows)
+    const NO_HOST = kinds(client => client.noHost)
+    const SSL = kinds(client => client.ssl || client.lake || client.series)
+    const OWN_DATABASE = kinds(client => client.database === false || client.rows)
+    const NO_CREDENTIALS = kinds(client => client.credentials === false || client.rows)
+    // the short names of databases (without "(MinIO / S3)", ": metrics..."), the help of their hosts
+    const shortLabels = list => list.map(value => CLIENTS.find(client => client.value == value).label.replace(/ \(.*\)$/, "").replace(/:.*$/, ""))
+    const HOST_HELP = lang => [
+        ...CLIENTS.filter(client => client.hostHelp).map(client => client.hostHelp[lang]),
+        ...(LAKE.length ? [`${shortLabels(LAKE).join(", ")}: ${lang == "it" ? "il server MinIO o S3, senza http://" : "the MinIO or S3 server, without http://"}`] : [])
+    ].join("; ")
+    // the fields of the plugins at a place of the form: where (the database), access, table, series
+    const pluginFields = place => PLUGINS.flatMap(plugin => (plugin.fields || []).filter(field => (field.place || "table") == place))
+    // the connectors of the plugins (Data sources, their entries, intervals, Simple search)
+    const PLUGIN_CONNECTORS = PLUGINS.map(plugin => plugin.connector).filter(Boolean).sort(byRank)
+    const onWhen = connector => v => !!v["connector_" + connector.id]
+    const SQL_LABEL = shortLabels(CLIENTS.map(client => client.value)).join(", ")
+    const CONNECTORS = [
+        ...CORE_CONNECTORS.map(connector => connector.id == "sql" ? { ...connector, label: L(`Database e tabelle (${SQL_LABEL})`, `Databases and tables (${SQL_LABEL})`) } : connector),
+        ...PLUGIN_CONNECTORS.map(connector => ({ id: connector.id, flag: connector.flag, label: connector.label, extra: true }))
+    ]
     const SQL_ENTRY = [
         { id: "name", path: ["name"], type: "text", label: L("Nome", "Name"), when: not(...SERIES) },
         { id: "seriesName", path: ["name"], type: "text", required: true, label: L("Nome", "Name"), when: is(...SERIES), help: L("Fa parte della sorgente delle righe (prometheus://host/query/<nome>)", "Part of the source of the rows (prometheus://host/query/<name>)") },
         { id: "client", path: ["client"], type: "select", required: true, label: L("Database", "Database"), options: SQL_CLIENTS.map(([value, label]) => ({ value, label: L(label, label) })) },
-        // not installed with the suite (POST /api/drivers installs it here)
+        // not installed with the suite (POST /api/drivers installs it here),
+        // not installed with the suite (POST /api/drivers installs it here),
         { id: "driver", type: "driver", when: is(...OPTIONAL_DRIVERS) },
-        { id: "host", path: ["connection", "host"], type: "text", required: true, label: L("Host", "Host"), when: not("duckdb", "googlesheets"),
-            help: L("Druid: il router (porta 8888); Pinot: il broker (8099); Exasol: anche exa1..3; Vertica: porta 5433; SAP HANA: 30015 (HANA Cloud: 443 con connessione sicura); Db2: 50000; InfluxDB 3: 8181; Delta Lake, Iceberg, Hudi e Hive: il server MinIO o S3, senza http://; Prometheus (9090) e Loki (3100): il server, o il suo indirizzo intero con un percorso, es. https://monitor.example.org/prometheus",
-                "Druid: the router (port 8888); Pinot: the broker (8099); Exasol: also exa1..3; Vertica: port 5433; SAP HANA: 30015 (HANA Cloud: 443 with secure connection); Db2: 50000; InfluxDB 3: 8181; Delta Lake, Iceberg, Hudi and Hive: the MinIO or S3 server, without http://; Prometheus (9090) and Loki (3100): the server, or its whole address with a path, e.g. https://monitor.example.org/prometheus") },
-        { id: "port", path: ["connection", "port"], type: "number", label: L("Porta (vuota: quella predefinita)", "Port (empty: the default one)"), when: not("duckdb", "googlesheets") },
-        { id: "ssl", path: ["connection", "ssl"], type: "checkbox", label: L("Connessione sicura (https / TLS)", "Secure connection (https / TLS)"), when: is("druid", "pinot", "vertica", "hana", "db2", "influxdb", ...LAKE, ...SERIES) },
-        { id: "database", path: ["connection", "database"], type: "text", required: true, label: L("Database (Oracle: service name; BigQuery: dataset)", "Database (Oracle: service name; BigQuery: dataset)"), when: not("druid", "pinot", "exasol", "ignite", "duckdb", "hana", ...NOT_SQL) },
-        { id: "hanaTenant", path: ["connection", "database"], type: "text", label: L("Database tenant (facoltativo)", "Tenant database (optional)"), when: is("hana"), help: L("Con la porta del database di sistema (3xx13); vuoto: quello della porta. Le tabelle come SCHEMA.TABELLA", "With the port of the system database (3xx13); empty: that of the port. The tables as SCHEMA.TABLE") },
-        { id: "schema", path: ["connection", "database"], type: "text", label: L("Schema (facoltativo)", "Schema (optional)"), when: is("exasol", "ignite"), help: L("Ignite: vuoto PUBLIC", "Ignite: empty PUBLIC") },
-        { id: "file", path: ["connection", "database"], type: "text", required: true, label: L("File del database", "Database file"), when: is("duckdb"), help: L("Il percorso sul computer (o nel container) del Source-Connector e del Query-Engine; aperto in sola lettura", "Its path on the computer (or in the container) of the Source-Connector and the Query-Engine; opened read only") },
-        { id: "spreadsheet", path: ["connection", "database"], type: "text", required: true, label: L("Id del foglio di calcolo", "Spreadsheet id"), when: is("googlesheets"), help: L("Nel suo indirizzo: docs.google.com/spreadsheets/d/<id>/", "In its address: docs.google.com/spreadsheets/d/<id>/") },
+        { id: "host", path: ["connection", "host"], type: "text", required: true, label: L("Host", "Host"), when: not(...NO_HOST),
+            help: L(HOST_HELP("it"), HOST_HELP("en")) },
+        { id: "port", path: ["connection", "port"], type: "number", label: L("Porta (vuota: quella predefinita)", "Port (empty: the default one)"), when: not(...NO_HOST) },
+        { id: "ssl", path: ["connection", "ssl"], type: "checkbox", label: L("Connessione sicura (https / TLS)", "Secure connection (https / TLS)"), when: is(...SSL) },
+        { id: "database", path: ["connection", "database"], type: "text", required: true, label: L("Database (Oracle: service name; BigQuery: dataset)", "Database (Oracle: service name; BigQuery: dataset)"), when: not(...OWN_DATABASE) },
         { id: "bucket", path: ["connection", "database"], type: "text", required: true, label: L("Bucket", "Bucket"), when: is(...LAKE) },
-        { id: "user", path: ["connection", "user"], type: "text", label: L("Utente (solo lettura!)", "User (read only!)"), when: not("duckdb", "influxdb", ...NOT_SQL) },
-        { id: "password", path: ["connection", "password"], type: "password", label: L("Password", "Password"), when: not("duckdb", "influxdb", ...NOT_SQL) },
-        { id: "influxToken", path: ["connection", "token"], type: "password", label: L("Token (in sola lettura)", "Token (read only)"), when: is("influxdb"), help: L("Un token del database (Bearer)", "A database token (Bearer)") },
+        ...pluginFields("where"),
+        { id: "user", path: ["connection", "user"], type: "text", label: L("Utente (solo lettura!)", "User (read only!)"), when: not(...NO_CREDENTIALS) },
+        { id: "password", path: ["connection", "password"], type: "password", label: L("Password", "Password"), when: not(...NO_CREDENTIALS) },
         { id: "seriesUser", path: ["connection", "user"], type: "text", label: L("Utente (basic auth, facoltativo)", "User (basic auth, optional)"), when: is(...SERIES) },
         { id: "seriesPassword", path: ["connection", "password"], type: "password", label: L("Password (basic auth)", "Password (basic auth)"), when: is(...SERIES) },
         { id: "token", path: ["connection", "token"], type: "password", label: L("Oppure un token (Bearer)", "Or a token (Bearer)"), when: is(...SERIES) },
         { id: "tenant", path: ["connection", "tenant"], type: "text", label: L("Tenant (facoltativo)", "Tenant (optional)"), when: is(...SERIES), help: L("L'header X-Scope-OrgID di Loki, Mimir o Cortex con più tenant", "The X-Scope-OrgID header of Loki, Mimir or Cortex with more tenants") },
         { id: "accessKey", path: ["connection", "user"], type: "text", label: L("Access key", "Access key"), when: is(...LAKE) },
         { id: "secretKey", path: ["connection", "password"], type: "password", label: L("Secret key", "Secret key"), when: is(...LAKE) },
-        { id: "apiKey", path: ["connection", "apiKey"], type: "password", label: L("Chiave API (per un foglio visibile a chi ha il link)", "API key (for a sheet anyone with the link can see)"), when: is("googlesheets") },
-        { id: "credentials", path: ["connection", "options", "credentials"], type: "json", label: L("Oppure un service account (il JSON della sua chiave)", "Or a service account (the JSON of its key)"), when: is("googlesheets"),
-            help: L("Condividi il foglio con il suo client_email; servono client_email e private_key", "Share the sheet with its client_email; client_email and private_key are needed") },
-        { id: "cache", path: ["connection", "options", "cache"], type: "text", label: L("Cache per le query (facoltativa)", "Cache for the queries (optional)"), when: is("ignite"), help: L("Vuoto: quella della tabella (SQL_<SCHEMA>_<TABELLA>); necessaria con una query", "Empty: that of the table (SQL_<SCHEMA>_<TABLE>); needed with a query") },
+        ...pluginFields("access"),
         { id: "table", path: ["table"], type: "text", label: L("Tabella (schema.tabella)", "Table (schema.table)"), help: L("Oppure una query qui sotto", "Or a query below"), when: not(...NOT_SQL) },
-        { id: "sheet", path: ["table"], type: "text", required: true, label: L("Foglio", "Sheet"), when: is("googlesheets"), help: L("Il nome del foglio, es. Foglio1, o un intervallo, es. Foglio1!A1:F; la prima riga sono i nomi delle colonne", "The name of the sheet, e.g. Sheet1, or a range, e.g. Sheet1!A1:F; the first row holds the names of the columns") },
+        ...pluginFields("table"),
         { id: "folder", path: ["table"], type: "text", required: true, label: L("Cartella della tabella nel bucket", "Folder of the table in the bucket"), when: is(...LAKE), help: L("Quella con _delta_log (Delta Lake), metadata/ (Iceberg) o .hoodie (Hudi); Hive: la cartella con le sottocartelle anno=2026/..., es. warehouse/vendite", "The one with _delta_log (Delta Lake), metadata/ (Iceberg) or .hoodie (Hudi); Hive: the folder with the year=2026/... folders, e.g. warehouse/sales") },
         { id: "query", path: ["query"], type: "text", label: L("Query (una SELECT, in alternativa alla tabella)", "Query (one SELECT, instead of the table)"), when: not(...NOT_SQL) },
         { id: "seriesQuery", path: ["query"], type: "text", required: true, label: L("Query", "Query"), when: is(...SERIES),
@@ -173,64 +193,12 @@
             help: L("Una data, es. 2026-01-01: il primo poll legge da lì (fin dove Prometheus o Loki tengono i dati)", "A date, e.g. 2026-01-01: the first poll reads from there (as far back as Prometheus or Loki keep the data)") },
         { id: "lag", path: ["lag"], type: "text", label: L("Ritardo (facoltativo)", "Lag (optional)"), when: is(...SERIES),
             help: L("Legge fino ad adesso meno questo tempo, es. 2m: i dati che arrivano in ritardo non vengono persi (utile soprattutto con Incrementale)", "Reads up to now minus this time, e.g. 2m: the data that comes late is not lost (useful above all with Incremental)") },
-        { id: "limit", path: ["limit"], type: "number", label: L("Righe di log per richiesta (facoltativo)", "Log lines per request (optional)"), when: is("loki"),
-            help: L("Vuoto: la dimensione del batch; al massimo quello che accetta Loki (max_entries_limit_per_query, di solito 5000). Tutte le righe del periodo vengono lette, una richiesta dopo l'altra", "Empty: the batch size; at most what Loki allows (max_entries_limit_per_query, usually 5000). All the lines of the period are read, one request after the other") },
+        ...pluginFields("series"),
         { id: "idColumn", path: ["idColumn"], type: "text", label: L("Colonna identificativa (facoltativa)", "Id column (optional)"), when: not(...SERIES) },
         { id: "incrementalColumn", path: ["incrementalColumn"], type: "text", label: L("Colonna incrementale (facoltativa)", "Incremental column (optional)"), help: L("Una data di modifica o un numero crescente: legge solo le righe nuove", "A change date or a growing number: reads only the new rows"), when: not(...NOT_SQL) },
         simpleSearchEntry
     ]
-    const MONGODB_ENTRY = [
-        { id: "name", path: ["name"], type: "text", label: L("Nome", "Name") },
-        { id: "uri", path: ["connection", "uri"], type: "text", required: true, label: L("Indirizzo MongoDB", "MongoDB address"), help: L("mongodb://utente:password@host:27017/?authSource=admin", "mongodb://user:password@host:27017/?authSource=admin") },
-        { id: "database", path: ["database"], type: "text", required: true, label: L("Database", "Database") },
-        { id: "collection", path: ["collection"], type: "text", required: true, label: L("Collezione", "Collection") },
-        { id: "filter", path: ["filter"], type: "json", label: L("Filtro (JSON, facoltativo)", "Filter (JSON, optional)") },
-        { id: "incrementalField", path: ["incrementalField"], type: "text", label: L("Campo incrementale (facoltativo)", "Incremental field (optional)") },
-        { id: "subscribe", path: ["subscribe"], type: "checkbox", label: L("Segui i cambiamenti in tempo reale (serve un replica set)", "Follow the changes as they happen (needs a replica set)") },
-        simpleSearchEntry
-    ]
-    const REDIS_ENTRY = [
-        { id: "name", path: ["name"], type: "text", label: L("Nome", "Name") },
-        { id: "host", path: ["connection", "host"], type: "text", required: true, label: L("Host", "Host") },
-        { id: "port", path: ["connection", "port"], type: "number", label: L("Porta (vuota: 6379)", "Port (empty: 6379)") },
-        { id: "db", path: ["connection", "db"], type: "number", label: L("Database (numero, vuoto: 0)", "Database (number, empty: 0)") },
-        { id: "password", path: ["connection", "password"], type: "password", label: L("Password", "Password") },
-        { id: "match", path: ["match"], type: "text", label: L("Chiavi (pattern, es. sensor:*)", "Keys (pattern, e.g. sensor:*)"), help: L("Oppure uno stream qui sotto", "Or a stream below") },
-        { id: "stream", path: ["stream"], type: "text", label: L("Stream", "Stream") },
-        { id: "subscribe", path: ["subscribe"], type: "checkbox", label: L("Stream: in tempo reale", "Stream: as the entries arrive"), when: e => !!e.stream },
-        simpleSearchEntry
-    ]
-    const CASSANDRA_ENTRY = [
-        { id: "name", path: ["name"], type: "text", label: L("Nome", "Name") },
-        { id: "host", path: ["connection", "host"], type: "text", required: true, label: L("Host (host:porta)", "Host (host:port)") },
-        { id: "localDataCenter", path: ["connection", "localDataCenter"], type: "text", required: true, label: L("Data center locale", "Local data center"), help: L("Es. datacenter1", "E.g. datacenter1") },
-        { id: "keyspace", path: ["connection", "keyspace"], type: "text", label: L("Keyspace", "Keyspace") },
-        { id: "user", path: ["connection", "user"], type: "text", label: L("Utente", "User") },
-        { id: "password", path: ["connection", "password"], type: "password", label: L("Password", "Password") },
-        { id: "table", path: ["table"], type: "text", required: true, label: L("Tabella (keyspace.tabella)", "Table (keyspace.table)") },
-        simpleSearchEntry
-    ]
-    const ELASTICSEARCH_ENTRY = [
-        { id: "name", path: ["name"], type: "text", label: L("Nome", "Name") },
-        { id: "client", path: ["client"], type: "select", label: L("Prodotto", "Product"), options: [{ value: undefined, label: L("Elasticsearch", "Elasticsearch") }, { value: "opensearch", label: L("OpenSearch", "OpenSearch") }] },
-        { id: "url", path: ["connection", "url"], type: "url", required: true, label: L("Indirizzo", "Address"), help: L("Es. https://es.esempio.it:9200", "E.g. https://es.example.org:9200") },
-        { id: "user", path: ["connection", "user"], type: "text", label: L("Utente", "User") },
-        { id: "password", path: ["connection", "password"], type: "password", label: L("Password", "Password") },
-        { id: "apiKey", path: ["connection", "apiKey"], type: "password", label: L("Oppure API key", "Or API key") },
-        { id: "index", path: ["index"], type: "text", required: true, label: L("Indice (anche logs-*)", "Index (logs-* too)") },
-        { id: "incrementalField", path: ["incrementalField"], type: "text", label: L("Campo incrementale (es. @timestamp)", "Incremental field (e.g. @timestamp)") },
-        simpleSearchEntry
-    ]
-    const KAFKA_ENTRY = [
-        { id: "name", path: ["name"], type: "text", label: L("Nome", "Name") },
-        { id: "brokers", path: ["connection", "brokers"], type: "list", required: true, label: L("Broker (host:porta, separati da virgola)", "Brokers (host:port, comma separated)") },
-        { id: "topic", path: ["topic"], type: "text", required: true, label: L("Topic", "Topic") },
-        { id: "format", path: ["format"], type: "select", label: L("Formato dei messaggi", "Message format"), options: [{ value: undefined, label: L("JSON (predefinito)", "JSON (default)") }, { value: "text", label: L("Testo", "Text") }, { value: "debezium", label: L("Debezium (CDC)", "Debezium (CDC)") }] },
-        { id: "mode", path: ["mode"], type: "select", label: L("Messaggi", "Messages"), options: [{ value: undefined, label: L("Uno per messaggio (predefinito)", "One per message (default)") }, { value: "upsert", label: L("Uno per chiave, l'ultimo", "One per key, the latest") }] },
-        { id: "saslUser", path: ["connection", "sasl", "username"], type: "text", label: L("Utente SASL (facoltativo)", "SASL user (optional)") },
-        { id: "saslPassword", path: ["connection", "sasl", "password"], type: "password", label: L("Password SASL", "SASL password") },
-        simpleSearchEntry
-    ]
+
 
     // ---- the ready searches of the frontend (presetSearches): a button, or a group holding its buttons
 
@@ -263,13 +231,15 @@
     // ---- the collections: the names shown by the frontend, the MongoDB collections and PostgreSQL tables
 
     const BASE_COLLECTIONS = ["api", "orion", "minio"]
-    const DEFAULT_LABELS = { api: "Sources", orion: "Datapoints", minio: "MinIO", sql: "Databases", cassandra: "Cassandra", redis: "Redis", mongodb: "MongoDB", elasticsearch: "Elasticsearch", kafka: "Kafka" }
+    const DEFAULT_LABELS = { api: "Sources", orion: "Datapoints", minio: "MinIO", sql: "Databases", ...Object.fromEntries(PLUGIN_CONNECTORS.map(c => [c.id, c.defaultLabel || c.short || c.id])) }
     const collectionOn = id => v => BASE_COLLECTIONS.includes(id) || !!v["connector_" + id]
     const allCollections = () => [...BASE_COLLECTIONS, ...CONNECTORS.filter(c => c.extra).map(c => c.id)]
 
     // ---- the intervals and batches of the connectors of the Source-Connector, shown when the connector is on
 
-    const SHORT = { api: "API", sql: "SQL", cassandra: "Cassandra", redis: "Redis", mongodb: "MongoDB", elasticsearch: "Elasticsearch", kafka: "Kafka" }
+    // searched by default (one checkbox): sql and the connectors of the plugins without a checkbox of their own
+    const DB_SEARCH = ["sql", ...PLUGIN_CONNECTORS.filter(c => !c.search).map(c => c.id)]
+    const SHORT = { api: "API", sql: "SQL", ...Object.fromEntries(PLUGIN_CONNECTORS.map(c => [c.id, c.short || c.id])) }
     const TUNING_LABELS = {
         pollInterval: L("legge ogni (minuti)", "reads every (minutes)"), batchSize: L("righe per lotto", "rows per batch"),
         fetchSize: L("righe per pagina", "rows per page"), retryInterval: L("riprova dopo (secondi) se il server non risponde", "tries again after (seconds) when the server does not answer"),
@@ -278,11 +248,7 @@
     const TUNING = [
         ["api", "apiConnectorConfig", ["pollInterval"]],
         ["sql", "sqlConnectorConfig", ["pollInterval", "batchSize"]],
-        ["cassandra", "cassandraConnectorConfig", ["pollInterval", "fetchSize"]],
-        ["redis", "redisConnectorConfig", ["pollInterval", "batchSize", "retryInterval"]],
-        ["mongodb", "mongodbConnectorConfig", ["pollInterval", "batchSize", "retryInterval"]],
-        ["elasticsearch", "elasticsearchConnectorConfig", ["pollInterval", "batchSize"]],
-        ["kafka", "kafkaConnectorConfig", ["clientId", "batchSize", "retryInterval"]]
+        ...PLUGIN_CONNECTORS.filter(c => c.tuning).map(c => [c.id, ...c.tuning])
     ]
     const tuningFields = () => TUNING.flatMap(([id, block, keys]) => keys.map(key => {
         const label = L(`${SHORT[id]}: ${TUNING_LABELS[key].it}`, `${SHORT[id]}: ${TUNING_LABELS[key].en}`)
@@ -544,11 +510,7 @@
                     } })),
                 { id: "apiUrls", type: "entries", label: L("API", "APIs"), targets: both("apiConnectorConfig", "apiUrls"), entry: API_ENTRY, when: v => v.connector_api, title: e => e.name || e.url, add: L("Aggiungi un'API", "Add an API") },
                 { id: "sqlTables", type: "entries", label: L("Tabelle dei database", "Database tables"), targets: both("sqlConnectorConfig", "tables"), entry: SQL_ENTRY, when: v => v.connector_sql, title: e => e.name || e.table, add: L("Aggiungi una tabella", "Add a table") },
-                { id: "mongodbSources", type: "entries", label: L("Collezioni MongoDB", "MongoDB collections"), targets: both("mongodbConnectorConfig", "sources"), entry: MONGODB_ENTRY, when: v => v.connector_mongodb, title: e => e.name || e.collection, add: L("Aggiungi una collezione", "Add a collection") },
-                { id: "redisSources", type: "entries", label: L("Sorgenti Redis", "Redis sources"), targets: both("redisConnectorConfig", "sources"), entry: REDIS_ENTRY, when: v => v.connector_redis, title: e => e.name || e.match || e.stream, add: L("Aggiungi una sorgente Redis", "Add a Redis source") },
-                { id: "cassandraTables", type: "entries", label: L("Tabelle Cassandra", "Cassandra tables"), targets: both("cassandraConnectorConfig", "tables"), entry: CASSANDRA_ENTRY, when: v => v.connector_cassandra, title: e => e.name || e.table, add: L("Aggiungi una tabella", "Add a table") },
-                { id: "elasticsearchIndices", type: "entries", label: L("Indici Elasticsearch / OpenSearch", "Elasticsearch / OpenSearch indices"), targets: both("elasticsearchConnectorConfig", "indices"), entry: ELASTICSEARCH_ENTRY, when: v => v.connector_elasticsearch, title: e => e.name || e.index, add: L("Aggiungi un indice", "Add an index") },
-                { id: "kafkaTopics", type: "entries", label: L("Topic Kafka", "Kafka topics"), targets: both("kafkaConnectorConfig", "topics"), entry: KAFKA_ENTRY, when: v => v.connector_kafka, title: e => e.name || e.topic, add: L("Aggiungi un topic", "Add a topic") },
+                ...PLUGIN_CONNECTORS.map(c => ({ ...c.entries, when: onWhen(c) })),
                 { id: "extensions", type: "multi", label: L("File di MinIO letti", "MinIO files read"), targets: both("queryAllowedExtensions"), options: ["csv", "json", "geojson", "parquet"], when: v => v.connector_minio },
                 { group: L("Letture dei connettori: intervalli e lotti", "Connector reads: intervals and batches"), advanced: true },
                 { id: "apiUpsertRecords", type: "checkbox", label: L("API: a ogni lettura sostituisci i record dell'indirizzo con la risposta", "APIs: at every read replace the records of the address with the answer"), targets: [["sc", "apiConnectorConfig", "upsertRecords"]], advanced: true, when: v => v.connector_api,
@@ -571,12 +533,10 @@
                     write: (value, s, v) => [{ file: "qe", path: ["simpleSearchOptions", "api"], value: ssApiValue(s, { ...v, ssApi: !!value }) }] },
                 { id: "ssOrion", type: "checkbox", label: L("In Orion, in diretta", "In Orion, live"), targets: [["qe", "simpleSearchOptions", "orion"]],
                     help: L("Le entità di Orion sono metadati: a ogni ricerca vengono scaricati i dati a cui rimandano (fino a maxOrionEntities, trasformati dal mapper se hanno una mappa); il tempo dipende da quanto sono grandi", "The Orion entities are metadata: every search downloads the data they refer to (up to maxOrionEntities, mapped by the mapper when they have a map); the time depends on how large they are") },
-                { id: "ssDatabases", type: "checkbox", label: L("Nei database delle sorgenti (SQL, Redis, Elasticsearch), in diretta", "In the databases of the sources (SQL, Redis, Elasticsearch), live"), keys: ["sql", "redis", "elasticsearch"].map(k => ["qe", "simpleSearchOptions", k]),
-                    read: s => ["sql", "redis", "elasticsearch"].every(k => s.get("qe", "simpleSearchOptions", k) !== false),
-                    write: value => ["sql", "redis", "elasticsearch"].map(k => ({ file: "qe", path: ["simpleSearchOptions", k], value: !!value })) },
-                { id: "ssCassandra", type: "checkbox", label: L("Nelle tabelle Cassandra, in diretta (pesante: ogni riga letta e confrontata)", "In the Cassandra tables, live (heavy: every row read and compared)"), targets: [["qe", "simpleSearchOptions", "cassandra"]], when: v => v.connector_cassandra },
-                { id: "ssMongodb", type: "checkbox", label: L("Negli altri server MongoDB, in diretta (i documenti letti e confrontati)", "In the other MongoDB servers, live (the documents read and compared)"), targets: [["qe", "simpleSearchOptions", "mongodb"]], when: v => v.connector_mongodb },
-                { id: "ssKafka", type: "checkbox", label: L("Nei topic Kafka, in diretta (gli ultimi messaggi di ogni partizione)", "In the Kafka topics, live (the latest messages of each partition)"), targets: [["qe", "simpleSearchOptions", "kafka"]], when: v => v.connector_kafka },
+                { id: "ssDatabases", type: "checkbox", label: L(`Nei database delle sorgenti (${DB_SEARCH.map(id => SHORT[id]).join(", ")}), in diretta`, `In the databases of the sources (${DB_SEARCH.map(id => SHORT[id]).join(", ")}), live`), keys: DB_SEARCH.map(k => ["qe", "simpleSearchOptions", k]),
+                    read: s => DB_SEARCH.every(k => s.get("qe", "simpleSearchOptions", k) !== false),
+                    write: value => DB_SEARCH.map(k => ({ file: "qe", path: ["simpleSearchOptions", k], value: !!value })) },
+                ...PLUGIN_CONNECTORS.filter(c => c.search).map(c => ({ ...c.search, when: onWhen(c) })),
                 { id: "ssMappedApis", type: "select", label: L("API con una mappa (mapID)", "APIs with a map (mapID)"), advanced: true, when: v => v.ssApi, keys: [["qe", "simpleSearchOptions", "api", "mappedApis"]],
                     options: [{ value: "live", label: L("Cercate nella risposta così com'è (predefinito)", "Searched in the answer as it is (default)") }, { value: "mapped", label: L("Cercate nei dati trasformati dal mapper", "Searched in the data mapped by the mapper") }],
                     read: s => { const a = s.get("qe", "simpleSearchOptions", "api"); return a && typeof a == "object" && a.mappedApis == "mapped" ? "mapped" : "live" },
@@ -587,12 +547,8 @@
                 { id: "ssMaxPages", type: "number", label: L("Pagine lette da un'API paginata", "Pages read from a paginated API"), targets: [["qe", "simpleSearchOptions", "maxPages"]], advanced: true },
                 { id: "ssMaxOrionEntities", type: "number", label: L("Entità di Orion scaricate per ricerca", "Orion entities downloaded per search"), targets: [["qe", "simpleSearchOptions", "maxOrionEntities"]], advanced: true },
                 { id: "ssMinioConcurrency", type: "number", label: L("File di MinIO letti insieme (1-64)", "MinIO files read at the same time (1-64)"), targets: [["qe", "simpleSearchOptions", "minioConcurrency"]], advanced: true },
-                { id: "ssMaxRedisKeys", type: "number", label: L("Chiavi lette per pattern Redis", "Keys read per Redis pattern"), targets: [["qe", "simpleSearchOptions", "maxRedisKeys"]], advanced: true, when: v => v.connector_redis },
-                { id: "ssMaxStreamEntries", type: "number", label: L("Ultime voci lette per stream Redis", "Latest entries read per Redis stream"), targets: [["qe", "simpleSearchOptions", "maxStreamEntries"]], advanced: true, when: v => v.connector_redis },
-                { id: "ssMaxCassandraRows", type: "number", label: L("Righe lette per tabella Cassandra", "Rows read per Cassandra table"), targets: [["qe", "simpleSearchOptions", "maxCassandraRows"]], advanced: true, when: v => v.connector_cassandra },
-                { id: "ssMaxMongoDocs", type: "number", label: L("Documenti letti per sorgente MongoDB", "Documents read per MongoDB source"), targets: [["qe", "simpleSearchOptions", "maxMongoDocs"]], advanced: true, when: v => v.connector_mongodb },
-                { id: "ssMaxTableRows", type: "number", label: L("Righe lette per Google Sheets, Delta Lake, Iceberg, Hudi, Hive, Prometheus, Loki", "Rows read per Google Sheets, Delta Lake, Iceberg, Hudi, Hive, Prometheus, Loki"), targets: [["qe", "simpleSearchOptions", "maxTableRows"]], advanced: true, when: v => v.connector_sql },
-                { id: "ssMaxKafkaMessages", type: "number", label: L("Ultimi messaggi letti per partizione Kafka", "Latest messages read per Kafka partition"), targets: [["qe", "simpleSearchOptions", "maxKafkaMessages"]], advanced: true, when: v => v.connector_kafka },
+                { id: "ssMaxTableRows", type: "number", label: L(`Righe lette per ${shortLabels(NOT_SQL).join(", ")}`, `Rows read per ${shortLabels(NOT_SQL).join(", ")}`), targets: [["qe", "simpleSearchOptions", "maxTableRows"]], advanced: true, when: v => v.connector_sql },
+                ...PLUGIN_CONNECTORS.flatMap(c => (c.limits || []).map(field => ({ ...field, advanced: true, when: onWhen(c) }))),
                 { group: L("Modalità di interrogazione attive", "Query modes on"), advanced: true },
                 { id: "qmSimpleSearch", type: "checkbox", default: true, label: L("Simple search", "Simple search"), targets: both("queryOptions", "simpleSearch"), advanced: true },
                 { id: "qmAdvancedSearch", type: "checkbox", default: true, label: L("Advanced search", "Advanced search"), targets: both("queryOptions", "advancedSearch"), advanced: true,
