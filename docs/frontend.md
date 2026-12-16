@@ -33,8 +33,9 @@ browser opens `/welcome` instead: three choices - the [guided setup](setup.html)
 `setup.sh`, and a button that opens it at `setup.url`, default `http://127.0.0.1:4999/`), **Log in** (when the login is
 on), **Start** (the suite). Nothing is asked to the backends from that page, so a suite not configured yet does not
 show errors. Any of the buttons remembers the choice in that browser (`localStorage`, `qe.welcomeDone`) and opens the
-page that was asked (e.g. a link with filters); `/welcome` opens it again. Without `setup.enabled` (or with `false`,
-also from the guided setup, step "Search and security") the page is never shown: an existing `config.json` without
+page that was asked (e.g. a link with filters); a link of the menu on the left counts as a choice too, and opens its
+page. `/welcome` opens it again. Without `setup.enabled` (or with `false`,
+also from the guided setup, step "Frontend") the page is never shown: an existing `config.json` without
 `setup` behaves as before.
 
 ![Welcome page](assets/img/welcome-page.png)

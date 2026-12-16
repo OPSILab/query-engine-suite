@@ -3,10 +3,12 @@
 
 <head>
   <meta charset="UTF-8">
-  <title>{{ page.title }}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if page.title and page.title != "Home" %}{{ page.title }} · {% endif %}{{ site.title }}</title>
   <script>
     (function () {
-      const theme = localStorage.getItem("theme") || "light";
+      let theme = "light";
+      try { theme = localStorage.getItem("theme") || "light"; } catch (e) { }
       document.documentElement.setAttribute("data-theme", theme);
     })();
   </script>
@@ -15,52 +17,113 @@
 
 <body>
 
-  <header>
-    <h1>Query Engine Suite</h1>
-    <nav>
-      <a href="{{ '/' | relative_url }}">Home</a>
-      <a href="{{ '/setup.html' | relative_url }}">Guided setup</a>
-      <a href="{{ '/architecture.html' | relative_url }}">Architecture</a>
-      <a href="{{ '/query-engine.html' | relative_url }}">Query Engine</a>
-      <a href="{{ '/cache.html' | relative_url }}">Cache</a>
-      <a href="{{ '/status-log.html' | relative_url }}">Status log</a>
-      <a href="{{ '/source-connector.html' | relative_url }}">Source Connector</a>
-      <a href="{{ '/orion-notifications.html' | relative_url }}">Orion</a>
-      <a href="{{ '/incremental-apis.html' | relative_url }}">Incremental APIs</a>
-      <a href="{{ '/sql-connector.html' | relative_url }}">SQL connector</a>
-      <a href="{{ '/cassandra-redis-connectors.html' | relative_url }}">Cassandra / Redis</a>
-      <a href="{{ '/mongodb-connector.html' | relative_url }}">MongoDB</a>
-      <a href="{{ '/elasticsearch-connector.html' | relative_url }}">Elasticsearch</a>
-      <a href="{{ '/kafka-connector.html' | relative_url }}">Kafka</a>
-      <a href="{{ '/frontend.html' | relative_url }}">Frontend</a>
-      <a href="{{ '/authentication.html' | relative_url }}">Authentication</a>
-      <a href="{{ '/configuration.html' | relative_url }}">Configuration</a>
-      <a href="{{ '/testing.html' | relative_url }}">Testing</a>
-      <a href="{{ '/docker.html' | relative_url }}">Docker</a>
-      <button onclick="toggleTheme()">🌓</button>
-
-      <script>
-        function toggleTheme() {
-          const root = document.documentElement;
-
-          const current = root.getAttribute("data-theme");
-          const next = current === "light" ? "dark" : "light";
-
-          root.setAttribute("data-theme", next);
-          localStorage.setItem("theme", next);
-        }
-
-        document.addEventListener("DOMContentLoaded", () => {
-          const saved = localStorage.getItem("theme") || "light";
-          document.documentElement.setAttribute("data-theme", saved);
-        });
-      </script>
-    </nav>
+  <header class="site-header">
+    <button type="button" class="menu-button" aria-controls="sidebar" aria-expanded="false" onclick="toggleMenu()">☰ Index</button>
+    <a class="site-title" href="{{ '/' | relative_url }}">Query Engine Suite</a>
+    <button type="button" class="theme-button" onclick="toggleTheme()" title="Light / dark theme" aria-label="Light / dark theme">🌓</button>
   </header>
 
-  <main>
-    {{ content }}
-  </main>
+  <div class="doc-layout">
+    <!-- the pages, by group (_data/navigation.yml); under the page open, its sections (made from its headings below) -->
+    <aside id="sidebar" class="sidebar">
+      <nav aria-label="Documentation">
+        {% for group in site.data.navigation %}
+        <div class="nav-group">
+          <div class="nav-group-title">{{ group.group }}</div>
+          <ul>
+            {% for item in group.pages %}
+            <li>
+              {% if page.url == item.url %}
+              <a href="{{ item.url | relative_url }}" aria-current="page">{{ item.title }}</a>
+              <ul id="toc" class="toc" aria-label="On this page"></ul>
+              {% else %}
+              <a href="{{ item.url | relative_url }}">{{ item.title }}</a>
+              {% endif %}
+            </li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endfor %}
+      </nav>
+    </aside>
+    <div class="sidebar-backdrop" onclick="toggleMenu(false)" aria-hidden="true"></div>
+
+    <main>
+      {{ content }}
+    </main>
+  </div>
+
+  <script>
+    function toggleTheme() {
+      const root = document.documentElement;
+      const next = root.getAttribute("data-theme") === "light" ? "dark" : "light";
+      root.setAttribute("data-theme", next);
+      try { localStorage.setItem("theme", next); } catch (e) { }
+    }
+
+    // the index as a panel on small screens
+    function toggleMenu(open) {
+      const show = open === undefined ? !document.body.classList.contains("menu-open") : open;
+      document.body.classList.toggle("menu-open", show);
+      document.querySelector(".menu-button").setAttribute("aria-expanded", String(show));
+    }
+    document.addEventListener("keydown", event => { if (event.key === "Escape") toggleMenu(false); });
+
+    // the sections of the page open: its h2 (and the h3 of the section being read), followed while scrolling
+    (function () {
+      const toc = document.getElementById("toc");
+      const sidebar = document.getElementById("sidebar");
+      const current = sidebar.querySelector('[aria-current="page"]');
+      // the page open in view in the index (scrolled only when it would be below)
+      if (current && current.offsetTop > sidebar.clientHeight / 2) sidebar.scrollTop = current.offsetTop - 80;
+      if (!toc) return;
+      const headings = [...document.querySelectorAll("main h2[id], main h3[id]")];
+      if (!headings.length) { toc.remove(); return; }
+      const links = new Map();
+      let section = null;
+      for (const heading of headings) {
+        const li = document.createElement("li");
+        const a = document.createElement("a");
+        a.href = "#" + heading.id;
+        a.textContent = heading.textContent;
+        a.addEventListener("click", () => toggleMenu(false));
+        li.append(a);
+        links.set(heading, a);
+        if (heading.tagName === "H2" || !section) {
+          toc.append(li);
+          section = heading.tagName === "H2" ? li : null;
+        }
+        else {
+          let sub = section.querySelector("ul");
+          if (!sub) { sub = document.createElement("ul"); section.append(sub); }
+          sub.append(li);
+        }
+      }
+      let active = null;
+      function follow() {
+        let reading = headings[0];
+        for (const heading of headings)
+          if (heading.getBoundingClientRect().top < 100) reading = heading;
+        // at the end of the page: the last heading
+        if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) reading = headings[headings.length - 1];
+        const link = links.get(reading);
+        if (link === active) return;
+        toc.querySelectorAll(".active, .open").forEach(el => el.classList.remove("active", "open"));
+        link.classList.add("active");
+        // the section of the heading open, with its h3
+        let li = link.parentElement;
+        while (li && li !== toc) { if (li.tagName === "LI") li.classList.add("open"); li = li.parentElement; }
+        active = link;
+        // the link in view in the index
+        const top = link.offsetTop, bottom = top + link.offsetHeight;
+        if (top < sidebar.scrollTop + 40 || bottom > sidebar.scrollTop + sidebar.clientHeight - 40)
+          sidebar.scrollTop = top - sidebar.clientHeight / 3;
+      }
+      document.addEventListener("scroll", follow, { passive: true });
+      window.addEventListener("hashchange", follow);
+      follow();
+    })();
+  </script>
 
   <script type="module">
     import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
