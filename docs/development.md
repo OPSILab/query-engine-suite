@@ -98,7 +98,7 @@ whole `plugins/` folder: the same in `Source-Connector/` and `Query-Engine/`. Ch
 
 Each SQL database (or family: `postgres` gives postgres and redshift, `mysql` gives mysql, mariadb, singlestore), each
 table that is not SQL (`googlesheets`, `deltalake`, `iceberg`, `hive`, `hudi`, `prometheus`, `loki`) and each connector
-besides the core ones (`cassandra`, `redis`, `mongodb`, `elasticsearch`, `kafka`) is a plugin: a folder with `index.js` (its adapter and its description) and `test/` (its tests, run by `npm test` of the
+besides the core ones (`cassandra`, `redis`, `mongodb`, `elasticsearch`, `kafka`) is a plugin: a folder with `wizard.js` (its fields in the guided setup), `index.js` (its adapter and its description) and `test/` (its tests, run by `npm test` of the
 Source-Connector). The core (`utils/sqlClients.js`, the connector, the Simple search, the origins) never names one:
 it reads them through `utils/plugins.js`. The interface, version 1:
 
@@ -142,8 +142,9 @@ vitest (`*.spec.ts`).
 
 `server.js` (local server, only 127.0.0.1), `lib/configFile.js` (reads and writes `config.js` keeping comments and
 order), `lib/files.js` (the files of the installation), `lib/checks.js` (the Test buttons), `lib/drivers.js` (Install
-the driver), `ui/fields.js` (every step and field: where it is written, `targets` / `write`; the editors of the
-entries, e.g. `SQL_ENTRY`), `ui/app.js` (the page), `ui/index.html`, `ui/style.css`.
+the driver), `lib/plugins.js` (the `wizard.js` of the plugins, served as `/plugins.js`), `ui/fields.js` (every step
+and field: where it is written, `targets` / `write`; the editors of the entries, e.g. `SQL_ENTRY`, built with the
+plugins: their databases, flags and fields, their connectors), `ui/app.js` (the page), `ui/index.html`, `ui/style.css`.
 
 ## How to
 
@@ -156,8 +157,8 @@ entries, e.g. `SQL_ENTRY`), `ui/app.js` (the page), `ui/index.html`, `ui/style.c
 2. `plugins/<id>/test/<id>.test.js`: a fake of its driver or API.
 3. Copy the folder to `Query-Engine/plugins/<id>`.
 4. Optional driver: the comment of the two `Dockerfile`s.
-5. Wizard (until its fields come from the plugins): `setup/ui/fields.js`, `SQL_CLIENTS` (its label),
-   `OPTIONAL_DRIVERS`, and the `when` of the fields it has or lacks (host, ssl, database, user...).
+5. `plugins/<id>/wizard.js`: its label and rank in the list, its flags (`optionalDriver`, `noHost`, `ssl`,
+   `database: false`, `credentials: false`, `hostHelp`) and its own fields (`place`: where, access, table, series).
 6. Docs: `docs/sql-connector.md` (list, table of clients, drivers; its test fails without it), `docs/index.md`.
 7. Changelog.
 
@@ -166,7 +167,7 @@ entries, e.g. `SQL_ENTRY`), `ui/app.js` (the page), `ui/index.html`, `ui/style.c
 As above, but the plugin gives `tableClients` (`open(connection)` -> `{ pages(entry, size, options), close }`, with the
 helpers of `utils/tableSources.js`): `CLIENTS` marks it `rows: true`; `checkTable` asks for a `table` (`tableHint`,
 `databaseHint` in its messages) or, with `series: true`, a `query` in its `language` over a range of time;
-`sqlConnector.readAll` and the Simple search read it through `pages`. Wizard: `NOT_SQL` and its fields. Tests: in
+`sqlConnector.readAll` and the Simple search read it through `pages`. Wizard: `rows: true` (and `lake` / `series` for their common fields) in its `wizard.js`. Tests: in
 `plugins/<id>/test/`, or a fake API like those of `Source-Connector/test/seriesSources.test.js`.
 
 ### Add a connector (a new kind of source)
@@ -179,8 +180,8 @@ helpers of `utils/tableSources.js`): `CLIENTS` marks it `rows: true`; `checkTabl
    collection, `GET /api/config`, the Simple search and its options.
 2. Copy the folder to `Query-Engine/plugins/<id>`.
 3. `config.template.js` of both: its flag (off) and its config, commented.
-4. Wizard (until its fields come from the plugins): the connector in `CONNECTORS` and its entry editor in
-   `setup/ui/fields.js`.
+4. `plugins/<id>/wizard.js`: its `connector` (checkbox label, editor of its entries, `tuning`, the checkbox of its
+   Simple search when off by default, its `limits`).
 5. Frontend (until it reads the plugins): `configuration/configuration.component.ts` (`CONNECTOR_LABELS`) and
    `services/source-connector.service.ts` (`CONNECTOR_KEYS`).
 6. `package.json` of both when its driver is always installed; else an optional driver.
@@ -203,8 +204,8 @@ Component in its folder, declared in `app.module.ts`, route in `app-routing.modu
 
 ### Remove a connector or a database
 
-A SQL database: delete `plugins/<id>` in `Source-Connector` and `Query-Engine`; then its label in the wizard
-(`setup/ui/fields.js`), its rows in `docs/sql-connector.md`, a changelog line. A connector: the steps of its checklist
+A SQL database: delete `plugins/<id>` in `Source-Connector` and `Query-Engine`; then its rows in
+`docs/sql-connector.md`, a changelog line. A connector: the steps of its checklist
 backwards, its tests, its docs. Search its name in the whole repository (`grep -ri <name>`) before committing.
 
 ## Tests
