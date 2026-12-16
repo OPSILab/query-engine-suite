@@ -13,6 +13,8 @@
   --panel-bg: #ffffff;
   --muted: #64748b;
   --active-bg: rgba(37, 99, 235, 0.1);
+  --scroll-thumb: rgba(15, 23, 42, 0.22);
+  --scroll-thumb-hover: rgba(15, 23, 42, 0.38);
   --header-h: 56px;
 }
 [data-theme="light"] {
@@ -36,6 +38,10 @@
   --panel-bg: #ffffff;
   --muted: #64748b;
   --active-bg: rgba(37, 99, 235, 0.1);
+
+  --scroll-thumb: rgba(15, 23, 42, 0.22);
+  --scroll-thumb-hover: rgba(15, 23, 42, 0.38);
+  color-scheme: light;
 }
 [data-theme="dark"] {
   --bg: radial-gradient(circle at top, #0b1220, #05070f);
@@ -58,6 +64,11 @@
   --panel-bg: #0b1220;
   --muted: #94a3b8;
   --active-bg: rgba(147, 197, 253, 0.12);
+
+  /* the scroll bars: a grey handle on the dark page (color-scheme: also the bars of the page and of the code) */
+  --scroll-thumb: rgba(255, 255, 255, 0.22);
+  --scroll-thumb-hover: rgba(255, 255, 255, 0.36);
+  color-scheme: dark;
 }
 body {
   font-family: Inter, system-ui, sans-serif;
@@ -112,6 +123,30 @@ body {
   padding: 20px 12px 40px 20px;
   border-right: 1px solid var(--border);
   font-size: 0.93em;
+}
+/* its scroll bar: thinner, a rounded handle in the colors of the theme, no track */
+.sidebar::-webkit-scrollbar {
+  width: 10px;
+}
+.sidebar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+  border-radius: 10px;
+}
+.sidebar::-webkit-scrollbar-thumb:hover {
+  background: var(--scroll-thumb-hover);
+  background-clip: padding-box;
+}
+/* browsers without ::-webkit-scrollbar (Firefox) */
+@supports not selector(::-webkit-scrollbar) {
+  .sidebar {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
+  }
 }
 .sidebar ul {
   list-style: none;

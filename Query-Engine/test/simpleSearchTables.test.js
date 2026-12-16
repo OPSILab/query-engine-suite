@@ -38,3 +38,21 @@ test("a table that is not SQL with a query: a configuration warning", async () =
     assert.equal(found.length, 0)
     assert.deepEqual(warnings.map(w => w.code), ["SQL_CONFIG"])
 })
+
+test("Prometheus: the points of the last range, a row each, with the origin of the query", async () => {
+    const prometheus = http.createServer((req, res) => {
+        res.setHeader("Content-Type", "application/json")
+        res.end(JSON.stringify({ status: "success", data: { resultType: "matrix", result: [{ metric: { job: "api", city: "Rome" }, values: [[1797400000, "3"], [1797400060, "4"]] }, { metric: { job: "db", city: "Milan" }, values: [[1797400000, "1"]] }] } }))
+    })
+    await new Promise(r => prometheus.listen(0, "127.0.0.1", r))
+    try {
+        config.sqlConnectorConfig.tables = [{ name: "Requests", client: "prometheus", connection: { host: "127.0.0.1", port: prometheus.address().port }, query: "requests", range: "1h" }]
+        const { found, warnings } = await search({})
+        assert.deepEqual(warnings, [])
+        assert.equal(found.length, 3)
+        assert.deepEqual(found[0], { record: { job: "api", city: "Rome", timestamp: new Date(1797400000 * 1000), value: 3 }, name: "Requests", origin: `prometheus://127.0.0.1:${prometheus.address().port}/query/Requests`, extra: { sql: "Requests" } })
+    }
+    finally {
+        prometheus.close()
+    }
+})
