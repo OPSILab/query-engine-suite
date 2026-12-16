@@ -17,7 +17,8 @@ at every poll ([below](#prometheus-and-loki)).
 
 Each SQL database is a [plugin](development.html#plugins-pluginsid), a folder in `plugins/` of both backends
 (`postgres`, `mysql`, `mssql`, `oracle`, `clickhouse`, `snowflake`, `bigquery`, `druid`, `pinot`, `duckdb`, `exasol`,
-`ignite`, `vertica`, `hana`, `db2`, `influxdb`): `plugins.disabled` in the config turns one off, deleting its folder
+`ignite`, `vertica`, `hana`, `db2`, `influxdb`), and so is each table that is not SQL (`googlesheets`, `deltalake`,
+`iceberg`, `hive`, `hudi`, `prometheus`, `loki`): `plugins.disabled` in the config turns one off, deleting its folder
 removes it. A table of a database whose plugin is missing is not read (the log says why).
 
 | `client` | Driver | Notes |
