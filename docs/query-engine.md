@@ -59,7 +59,7 @@ as the APIs).
 
 | `simpleSearchOptions` | Default | How |
 |---|---|---|
-| `sql` | `true` | the database searches: `LIKE %value%` on every column as text (the columns read first with a `SELECT` of no row), at most `maxResults` rows per table (`SQL_TRUNCATED`); then the same comparison as for every source (the value in the JSON of the row, exact case); Google Sheets, Delta Lake, Iceberg, Hudi and Hive (not SQL): their rows read, at most `maxTableRows` (10000), and compared here (`SQL_TRUNCATED` beyond) |
+| `sql` | `true` | the database searches: `LIKE %value%` on every column as text (the columns read first with a `SELECT` of no row), at most `maxResults` rows per table (`SQL_TRUNCATED`); then the same comparison as for every source (the value in the JSON of the row, exact case); Google Sheets, Delta Lake, Iceberg, Hudi, Hive, Prometheus and Loki (not SQL): their rows read, at most `maxTableRows` (10000), and compared here (`SQL_TRUNCATED` beyond) |
 | `redis` | `true` | the keys of the pattern (`SCAN`, at most `maxRedisKeys`, 10000) and the latest `maxStreamEntries` (1000) entries of a stream, read and compared here (`REDIS_TRUNCATED`) |
 | `cassandra` | `false` | the rows of the table, at most `maxCassandraRows` (10000), read and compared here: Cassandra has no `LIKE` (`CASSANDRA_TRUNCATED`) |
 | `mongodb` | `false` | the documents of the filter, at most `maxMongoDocs` (10000), read and compared here: no search in every field without a text index (`MONGODB_TRUNCATED`) |

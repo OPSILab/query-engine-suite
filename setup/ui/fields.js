@@ -41,7 +41,7 @@
         { id: "minio", flag: "minioConnector", label: L("File su MinIO (JSON, CSV, GeoJSON, Parquet)", "MinIO files (JSON, CSV, GeoJSON, Parquet)") },
         { id: "orion", flag: "orionConnector", label: L("Orion (metadati con i riferimenti ai dati da scaricare, es. distribuzioni DCAT-AP; i dati trasformati dal Data Model Mapper se hanno una mappa)", "Orion (metadata with the references to the data to download, e.g. DCAT-AP distributions; the data mapped by the Data Model Mapper when they have a map)") },
         { id: "api", flag: "apiConnector", label: L("API esterne (REST)", "External APIs (REST)") },
-        { id: "sql", flag: "sqlConnector", label: L("Database e tabelle (PostgreSQL, MySQL, SQL Server, Oracle, ClickHouse, Druid, Pinot, DuckDB..., Google Sheets, Delta Lake, Iceberg, Hudi, Hive)", "Databases and tables (PostgreSQL, MySQL, SQL Server, Oracle, ClickHouse, Druid, Pinot, DuckDB..., Google Sheets, Delta Lake, Iceberg, Hudi, Hive)"), extra: true },
+        { id: "sql", flag: "sqlConnector", label: L("Database e tabelle (PostgreSQL, MySQL, SQL Server, Oracle, ClickHouse, Druid, Pinot, DuckDB..., Google Sheets, Delta Lake, Iceberg, Hudi, Hive, Prometheus, Loki)", "Databases and tables (PostgreSQL, MySQL, SQL Server, Oracle, ClickHouse, Druid, Pinot, DuckDB..., Google Sheets, Delta Lake, Iceberg, Hudi, Hive, Prometheus, Loki)"), extra: true },
         { id: "mongodb", flag: "mongodbConnector", label: L("Altri server MongoDB", "Other MongoDB servers"), extra: true },
         { id: "redis", flag: "redisConnector", label: L("Redis (chiavi e stream)", "Redis (keys and streams)"), extra: true },
         { id: "cassandra", flag: "cassandraConnector", label: L("Cassandra", "Cassandra"), extra: true },
@@ -115,24 +115,28 @@
     ]
     function authOf(e) { return API_ENTRY.find(f => f.id == "auth").read(e) }
 
-    // the databases of the SQL connector (utils/sqlClients.js); not SQL: Google Sheets, Delta Lake, Iceberg (utils/tableSources.js)
-    const SQL_CLIENTS = [["postgres", "PostgreSQL"], ["redshift", "Amazon Redshift"], ["mysql", "MySQL"], ["mariadb", "MariaDB / SingleStore"], ["mssql", "SQL Server"], ["oracle", "Oracle"],
+    // the databases of the SQL connector (utils/sqlClients.js); not SQL: Google Sheets, Delta Lake, Iceberg, Hudi, Hive, Prometheus, Loki (utils/tableSources.js)
+    const SQL_CLIENTS = [["postgres", "PostgreSQL"], ["redshift", "Amazon Redshift"], ["mysql", "MySQL"], ["mariadb", "MariaDB"], ["singlestore", "SingleStore"], ["mssql", "SQL Server"], ["oracle", "Oracle"],
         ["clickhouse", "ClickHouse"], ["snowflake", "Snowflake"], ["bigquery", "BigQuery"], ["druid", "Apache Druid"], ["pinot", "Apache Pinot"], ["duckdb", "DuckDB"], ["exasol", "Exasol"], ["ignite", "Apache Ignite"],
-        ["googlesheets", "Google Sheets"], ["deltalake", "Delta Lake (MinIO / S3)"], ["iceberg", "Iceberg (MinIO / S3)"], ["hudi", "Hudi (MinIO / S3)"], ["hive", "Hive: cartelle di Parquet (MinIO / S3)"]]
+        ["googlesheets", "Google Sheets"], ["deltalake", "Delta Lake (MinIO / S3)"], ["iceberg", "Iceberg (MinIO / S3)"], ["hudi", "Hudi (MinIO / S3)"], ["hive", "Hive: cartelle di Parquet (MinIO / S3)"],
+        ["prometheus", "Prometheus: metriche (PromQL)"], ["loki", "Loki: log (LogQL)"]]
     const OPTIONAL_DRIVERS = ["snowflake", "bigquery", "duckdb", "exasol", "ignite"]
-    const NOT_SQL = ["googlesheets", "deltalake", "iceberg", "hudi", "hive"]
+    const SERIES = ["prometheus", "loki"]
+    const NOT_SQL = ["googlesheets", "deltalake", "iceberg", "hudi", "hive", ...SERIES]
     const LAKE = ["deltalake", "iceberg", "hudi", "hive"]
     const is = (...kinds) => e => kinds.includes(e.client)
     const not = (...kinds) => e => !kinds.includes(e.client)
     const SQL_ENTRY = [
-        { id: "name", path: ["name"], type: "text", label: L("Nome", "Name") },
+        { id: "name", path: ["name"], type: "text", label: L("Nome", "Name"), when: not(...SERIES) },
+        { id: "seriesName", path: ["name"], type: "text", required: true, label: L("Nome", "Name"), when: is(...SERIES), help: L("Fa parte della sorgente delle righe (prometheus://host/query/<nome>)", "Part of the source of the rows (prometheus://host/query/<name>)") },
         { id: "client", path: ["client"], type: "select", required: true, label: L("Database", "Database"), options: SQL_CLIENTS.map(([value, label]) => ({ value, label: L(label, label) })) },
         // not installed with the suite (POST /api/drivers installs it here)
         { id: "driver", type: "driver", when: is(...OPTIONAL_DRIVERS) },
         { id: "host", path: ["connection", "host"], type: "text", required: true, label: L("Host", "Host"), when: not("duckdb", "googlesheets"),
-            help: L("Druid: il router (porta 8888); Pinot: il broker (8099); Exasol: anche exa1..3; Delta Lake e Iceberg: il server MinIO o S3, senza http://", "Druid: the router (port 8888); Pinot: the broker (8099); Exasol: also exa1..3; Delta Lake and Iceberg: the MinIO or S3 server, without http://") },
+            help: L("Druid: il router (porta 8888); Pinot: il broker (8099); Exasol: anche exa1..3; Delta Lake, Iceberg, Hudi e Hive: il server MinIO o S3, senza http://; Prometheus (9090) e Loki (3100): il server, o il suo indirizzo intero con un percorso, es. https://monitor.example.org/prometheus",
+                "Druid: the router (port 8888); Pinot: the broker (8099); Exasol: also exa1..3; Delta Lake, Iceberg, Hudi and Hive: the MinIO or S3 server, without http://; Prometheus (9090) and Loki (3100): the server, or its whole address with a path, e.g. https://monitor.example.org/prometheus") },
         { id: "port", path: ["connection", "port"], type: "number", label: L("Porta (vuota: quella predefinita)", "Port (empty: the default one)"), when: not("duckdb", "googlesheets") },
-        { id: "ssl", path: ["connection", "ssl"], type: "checkbox", label: L("Connessione sicura (https)", "Secure connection (https)"), when: is("druid", "pinot", ...LAKE) },
+        { id: "ssl", path: ["connection", "ssl"], type: "checkbox", label: L("Connessione sicura (https)", "Secure connection (https)"), when: is("druid", "pinot", ...LAKE, ...SERIES) },
         { id: "database", path: ["connection", "database"], type: "text", required: true, label: L("Database (Oracle: service name; BigQuery: dataset)", "Database (Oracle: service name; BigQuery: dataset)"), when: not("druid", "pinot", "exasol", "ignite", "duckdb", ...NOT_SQL) },
         { id: "schema", path: ["connection", "database"], type: "text", label: L("Schema (facoltativo)", "Schema (optional)"), when: is("exasol", "ignite"), help: L("Ignite: vuoto PUBLIC", "Ignite: empty PUBLIC") },
         { id: "file", path: ["connection", "database"], type: "text", required: true, label: L("File del database", "Database file"), when: is("duckdb"), help: L("Il percorso sul computer (o nel container) del Source-Connector e del Query-Engine; aperto in sola lettura", "Its path on the computer (or in the container) of the Source-Connector and the Query-Engine; opened read only") },
@@ -140,6 +144,10 @@
         { id: "bucket", path: ["connection", "database"], type: "text", required: true, label: L("Bucket", "Bucket"), when: is(...LAKE) },
         { id: "user", path: ["connection", "user"], type: "text", label: L("Utente (solo lettura!)", "User (read only!)"), when: not("duckdb", ...NOT_SQL) },
         { id: "password", path: ["connection", "password"], type: "password", label: L("Password", "Password"), when: not("duckdb", ...NOT_SQL) },
+        { id: "seriesUser", path: ["connection", "user"], type: "text", label: L("Utente (basic auth, facoltativo)", "User (basic auth, optional)"), when: is(...SERIES) },
+        { id: "seriesPassword", path: ["connection", "password"], type: "password", label: L("Password (basic auth)", "Password (basic auth)"), when: is(...SERIES) },
+        { id: "token", path: ["connection", "token"], type: "password", label: L("Oppure un token (Bearer)", "Or a token (Bearer)"), when: is(...SERIES) },
+        { id: "tenant", path: ["connection", "tenant"], type: "text", label: L("Tenant (facoltativo)", "Tenant (optional)"), when: is(...SERIES), help: L("L'header X-Scope-OrgID di Loki, Mimir o Cortex con più tenant", "The X-Scope-OrgID header of Loki, Mimir or Cortex with more tenants") },
         { id: "accessKey", path: ["connection", "user"], type: "text", label: L("Access key", "Access key"), when: is(...LAKE) },
         { id: "secretKey", path: ["connection", "password"], type: "password", label: L("Secret key", "Secret key"), when: is(...LAKE) },
         { id: "apiKey", path: ["connection", "apiKey"], type: "password", label: L("Chiave API (per un foglio visibile a chi ha il link)", "API key (for a sheet anyone with the link can see)"), when: is("googlesheets") },
@@ -150,7 +158,15 @@
         { id: "sheet", path: ["table"], type: "text", required: true, label: L("Foglio", "Sheet"), when: is("googlesheets"), help: L("Il nome del foglio, es. Foglio1, o un intervallo, es. Foglio1!A1:F; la prima riga sono i nomi delle colonne", "The name of the sheet, e.g. Sheet1, or a range, e.g. Sheet1!A1:F; the first row holds the names of the columns") },
         { id: "folder", path: ["table"], type: "text", required: true, label: L("Cartella della tabella nel bucket", "Folder of the table in the bucket"), when: is(...LAKE), help: L("Quella con _delta_log (Delta Lake), metadata/ (Iceberg) o .hoodie (Hudi); Hive: la cartella con le sottocartelle anno=2026/..., es. warehouse/vendite", "The one with _delta_log (Delta Lake), metadata/ (Iceberg) or .hoodie (Hudi); Hive: the folder with the year=2026/... folders, e.g. warehouse/sales") },
         { id: "query", path: ["query"], type: "text", label: L("Query (una SELECT, in alternativa alla tabella)", "Query (one SELECT, instead of the table)"), when: not(...NOT_SQL) },
-        { id: "idColumn", path: ["idColumn"], type: "text", label: L("Colonna identificativa (facoltativa)", "Id column (optional)") },
+        { id: "seriesQuery", path: ["query"], type: "text", required: true, label: L("Query", "Query"), when: is(...SERIES),
+            help: L("Prometheus: PromQL, es. rate(http_requests_total[5m]); Loki: LogQL, es. {app=\"api\"} |= \"error\" (o una query di metriche, es. count_over_time(...))", "Prometheus: PromQL, e.g. rate(http_requests_total[5m]); Loki: LogQL, e.g. {app=\"api\"} |= \"error\" (or a metric query, e.g. count_over_time(...))") },
+        { id: "range", path: ["range"], type: "text", label: L("Periodo letto a ogni poll", "Period read at every poll"), when: is(...SERIES),
+            help: L("L'ultimo tratto di tempo fino ad adesso, es. 30m, 6h, 7d; vuoto 1h. Le righe lette sostituiscono quelle del poll precedente", "The last stretch of time up to now, e.g. 30m, 6h, 7d; empty 1h. The rows read replace those of the poll before") },
+        { id: "step", path: ["step"], type: "text", label: L("Passo (facoltativo)", "Step (optional)"), when: is(...SERIES),
+            help: L("Un punto ogni..., es. 1m (Prometheus e query di metriche di Loki); vuoto: il periodo / 1000, almeno 15s", "A point every..., e.g. 1m (Prometheus and metric queries of Loki); empty: the period / 1000, at least 15s") },
+        { id: "limit", path: ["limit"], type: "number", label: L("Righe di log per richiesta (facoltativo)", "Log lines per request (optional)"), when: is("loki"),
+            help: L("Vuoto: la dimensione del batch; al massimo quello che accetta Loki (max_entries_limit_per_query, di solito 5000). Tutte le righe del periodo vengono lette, una richiesta dopo l'altra", "Empty: the batch size; at most what Loki allows (max_entries_limit_per_query, usually 5000). All the lines of the period are read, one request after the other") },
+        { id: "idColumn", path: ["idColumn"], type: "text", label: L("Colonna identificativa (facoltativa)", "Id column (optional)"), when: not(...SERIES) },
         { id: "incrementalColumn", path: ["incrementalColumn"], type: "text", label: L("Colonna incrementale (facoltativa)", "Incremental column (optional)"), help: L("Una data di modifica o un numero crescente: legge solo le righe nuove", "A change date or a growing number: reads only the new rows"), when: not(...NOT_SQL) },
         simpleSearchEntry
     ]
@@ -566,7 +582,7 @@
                 { id: "ssMaxStreamEntries", type: "number", label: L("Ultime voci lette per stream Redis", "Latest entries read per Redis stream"), targets: [["qe", "simpleSearchOptions", "maxStreamEntries"]], advanced: true, when: v => v.connector_redis },
                 { id: "ssMaxCassandraRows", type: "number", label: L("Righe lette per tabella Cassandra", "Rows read per Cassandra table"), targets: [["qe", "simpleSearchOptions", "maxCassandraRows"]], advanced: true, when: v => v.connector_cassandra },
                 { id: "ssMaxMongoDocs", type: "number", label: L("Documenti letti per sorgente MongoDB", "Documents read per MongoDB source"), targets: [["qe", "simpleSearchOptions", "maxMongoDocs"]], advanced: true, when: v => v.connector_mongodb },
-                { id: "ssMaxTableRows", type: "number", label: L("Righe lette per Google Sheets, Delta Lake, Iceberg, Hudi, Hive", "Rows read per Google Sheets, Delta Lake, Iceberg, Hudi, Hive"), targets: [["qe", "simpleSearchOptions", "maxTableRows"]], advanced: true, when: v => v.connector_sql },
+                { id: "ssMaxTableRows", type: "number", label: L("Righe lette per Google Sheets, Delta Lake, Iceberg, Hudi, Hive, Prometheus, Loki", "Rows read per Google Sheets, Delta Lake, Iceberg, Hudi, Hive, Prometheus, Loki"), targets: [["qe", "simpleSearchOptions", "maxTableRows"]], advanced: true, when: v => v.connector_sql },
                 { id: "ssMaxKafkaMessages", type: "number", label: L("Ultimi messaggi letti per partizione Kafka", "Latest messages read per Kafka partition"), targets: [["qe", "simpleSearchOptions", "maxKafkaMessages"]], advanced: true, when: v => v.connector_kafka },
                 { group: L("Modalità di interrogazione attive", "Query modes on"), advanced: true },
                 { id: "qmSimpleSearch", type: "checkbox", default: true, label: L("Simple search", "Simple search"), targets: both("queryOptions", "simpleSearch"), advanced: true },

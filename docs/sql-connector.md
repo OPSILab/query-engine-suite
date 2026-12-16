@@ -7,16 +7,18 @@ title: SQL connector
 
 The `sqlConnector` of the Source-Connector reads tables of **external databases** and stores each row as a document
 of the `sql` collection: then the Advanced search, the suggestions, the aggregations and GraphQL find them like the
-other data, with no schema to declare. Supported: **PostgreSQL**, **Redshift**, **MySQL**, **MariaDB** (SingleStore
-too, it speaks MySQL), **SQL Server**, **Oracle** (12c and later), **ClickHouse**, **Snowflake**, **BigQuery**,
-**Apache Druid**, **Apache Pinot**, **DuckDB**, **Exasol**, **Apache Ignite**. And tables that are not SQL, read whole
-at every poll: **Google Sheets**; **Delta Lake**, **Iceberg** and **Hudi** tables and **Hive** partitioned folders on
-MinIO / S3 ([below](#tables-that-are-not-sql)).
+other data, with no schema to declare. Supported: **PostgreSQL**, **Redshift**, **MySQL**, **MariaDB**, **SingleStore**,
+**SQL Server**, **Oracle** (12c and later), **ClickHouse**, **Snowflake**, **BigQuery**, **Apache Druid**, **Apache
+Pinot**, **DuckDB**, **Exasol**, **Apache Ignite**. And tables that are not SQL, read whole at every poll: **Google
+Sheets**; **Delta Lake**, **Iceberg** and **Hudi** tables and **Hive** partitioned folders on MinIO / S3
+([below](#tables-that-are-not-sql)); the metrics of **Prometheus** and the logs of **Loki**, the last stretch of time
+at every poll ([below](#prometheus-and-loki)).
 
 | `client` | Driver | Notes |
 |---|---|---|
 | `postgres`, `redshift` | `pg` | |
 | `mysql`, `mariadb` | `mysql2` | `DECIMAL` values are text (exact) |
+| `singlestore` | `mysql2` (its MySQL protocol) | as `mysql`, port 3306; its cloud wants `ssl: true`. A table configured as `mysql` / `mariadb` keeps working: `singlestore` only names its source `singlestore://…` |
 | `mssql` | `tedious` | TLS on by default: `ssl: false` to turn it off, `options: { trustServerCertificate: true }` for a self-signed certificate |
 | `oracle` | `oracledb` (thin mode, no Instant Client) | the column names come back in capitals; `connection.database` is the service name |
 | `clickhouse` | `@clickhouse/client` (its HTTP interface) | port 8123, `ssl: true` for https (8443); user `default` when not given; dates as dates (UTC), 64-bit integers as numbers when exact, else text; the params typed from their value (`{p1:Int64}`, `DateTime64(3)`, `String`) |
@@ -72,6 +74,34 @@ sqlConnectorConfig: { tables: [
 ] }
 ```
 
+## Prometheus and Loki
+
+`client` `prometheus` and `loki` (`utils/tableSources.js`, their HTTP APIs, no driver): a `query` (PromQL / LogQL) and
+its `name`, no `table` and no `incrementalColumn`. Every poll reads the last `range` of time (up to now) and replaces
+what was stored for it: to keep a longer history, a longer `range` (and fewer polls).
+
+| | `prometheus` | `loki` |
+|---|---|---|
+| API | `/api/v1/query_range` (Thanos, Mimir, VictoriaMetrics answer the same) | `/loki/api/v1/query_range` |
+| `query` | PromQL, e.g. `rate(http_requests_total[5m])` | LogQL, e.g. `{app="api"} \|= "error"`; or a metric query (`count_over_time(...)`), read as Prometheus |
+| `range` | the stretch of time read, `30m`, `6h`, `7d` (default `1h`) | the same |
+| `step` | a point every…, default `range` / 1000 (at least 15 s: under the 11000 points of a series) | for the metric queries |
+| `limit` | | log lines per request (default the `batchSize`; Loki allows 5000 by default, `max_entries_limit_per_query`): all the lines of the range are read, oldest first, one request after the other |
+| A row | a point: the labels of the series (`__name__` too), `timestamp` (a date), `value` (a number; `NaN`, `+Inf` as text) or `histogram` (native histograms) | a log line: the labels of its stream, `timestamp` (a date), `timestampNs` (the nanoseconds, text), `line`, `metadata` (structured metadata, when Loki sends it apart) |
+
+Connection: `host` the server (port 9090 / 3100, `ssl: true` for https) or its whole address with a path
+(`https://monitor.example.org/prometheus`); `user` / `password`: basic auth; `token`: a bearer token; `tenant`: the
+`X-Scope-OrgID` header (Loki, Mimir, Cortex with more tenants); `options.headers`: other headers; `options.timeout`
+(ms). A label named as one of the columns of the row is kept as `label_<name>`. The source of the rows:
+`prometheus://host:port/query/<name>`.
+
+```js
+sqlConnectorConfig: { tables: [
+  { name: "API requests", client: "prometheus", connection: { host: "prometheus", port: 9090 }, query: "sum by (route) (rate(http_requests_total[5m]))", range: "24h", step: "5m" },
+  { name: "API errors", client: "loki", connection: { host: "loki", port: 3100, tenant: "team-a" }, query: '{app="api"} |= "error"', range: "6h" }
+] }
+```
+
 ## Configuration
 
 Source-Connector `config.js`:
@@ -85,7 +115,7 @@ sqlConnectorConfig: {
   tables: [
     {
       name: "Events of the municipality",
-      client: "postgres",              // postgres | redshift | mysql | mariadb | mssql | oracle | clickhouse | snowflake | bigquery
+      client: "postgres",              // postgres | redshift | mysql | mariadb | singlestore | mssql | oracle | clickhouse | snowflake | bigquery
       connection: { host: "db.example.org", port: 5432, database: "city", user: "reader", password: "...", ssl: false },
       table: "public.events",          // or query (below)
       idColumn: "id",                  // optional: the sourceId of the documents
