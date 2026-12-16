@@ -32,3 +32,5 @@ the query cache (versions, backups, deactivation), the status log, Orion notific
 authentication, frontend, configuration and tests.
 
 The changes of each week, by area, are in [`frontend/src/assets/changelog/`](frontend/src/assets/changelog/README.md) (one file per week, in Italian and in English), also shown by the Changelog page of the frontend.
+
+To change the code: the rules of the project are in [`CONTRIBUTING.md`](CONTRIBUTING.md), the map of the code (what does what, which files a change touches) in [`docs/development.md`](docs/development.md).

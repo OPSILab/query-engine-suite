@@ -29,4 +29,5 @@
     - { title: Frontend, url: /frontend.html }
 - group: Development
   pages:
+    - { title: Development guide, url: /development.html }
     - { title: Testing, url: /testing.html }
