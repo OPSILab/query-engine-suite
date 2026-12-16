@@ -30,7 +30,7 @@ frontend for you.
 - [Source Connector](source-connector.html): connectors, collections, rebuild.
   - [Orion notifications](orion-notifications.html): the queue, the streamed mapping with the Data Model Mapper, recovery.
   - [Incremental APIs](incremental-apis.html): date windows, pagination, interrupted polls, reset.
-  - [SQL connector](sql-connector.html): the rows of PostgreSQL, Redshift, MySQL / MariaDB, SQL Server, Oracle, ClickHouse, Snowflake and BigQuery tables.
+  - [SQL connector](sql-connector.html): the rows of PostgreSQL, Redshift, MySQL / MariaDB, SQL Server, Oracle, ClickHouse, Snowflake, BigQuery, Druid, Pinot, DuckDB, Exasol and Ignite tables; Google Sheets; Delta Lake and Iceberg tables on MinIO / S3.
   - [Cassandra and Redis connectors](cassandra-redis-connectors.html): Cassandra tables, Redis keys and streams.
   - [MongoDB connector](mongodb-connector.html): the collections of other MongoDB servers, polled or followed (change streams).
   - [Elasticsearch / OpenSearch connector](elasticsearch-connector.html): the documents of their indices.

@@ -31,4 +31,4 @@ The documentation of the suite is in [`docs/`](docs/index.md) (a Jekyll site): a
 the query cache (versions, backups, deactivation), the status log, Orion notifications, incremental APIs,
 authentication, frontend, configuration and tests.
 
-The changes of each week, by area, are in [`changelog/`](changelog/README.md) (one file per week, in Italian).
+The changes of each week, by area, are in [`frontend/src/assets/changelog/`](frontend/src/assets/changelog/README.md) (one file per week, in Italian and in English), also shown by the Changelog page of the frontend.

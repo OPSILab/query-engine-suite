@@ -24,7 +24,10 @@ test("status: per driver and service", () => {
     put(root, "Query-Engine", "@google-cloud/bigquery")
     assert.deepEqual(drivers.status(root), {
         snowflake: { package: "snowflake-sdk", sc: false, qe: false },
-        bigquery: { package: "@google-cloud/bigquery", sc: false, qe: true }
+        bigquery: { package: "@google-cloud/bigquery", sc: false, qe: true },
+        duckdb: { package: "@duckdb/node-api", sc: false, qe: false },
+        exasol: { package: "@exasol/exasol-driver-ts", sc: false, qe: false },
+        ignite: { package: "apache-ignite-client", sc: false, qe: false }
     })
     fs.rmSync(root, { recursive: true, force: true })
 })

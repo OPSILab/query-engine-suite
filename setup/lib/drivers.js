@@ -1,16 +1,16 @@
-// The drivers of the SQL connector that are not installed with the suite because they are large (about 130 MB with
-// their dependencies): Snowflake and BigQuery. The wizard installs them on request, with npm, in the Source-Connector
+// The drivers of the SQL connector that are not installed with the suite (large, or needed by few): Snowflake,
+// BigQuery, DuckDB, Exasol, Ignite. The wizard installs them on request, with npm, in the Source-Connector
 // (it reads the tables) and in the Query-Engine (its Simple search) of this computer:
 //   npm install --no-save --omit=dev <package>
 // --no-save: package.json and package-lock.json do not change, so a later `npm ci` (or `npm install`) removes them
-// again. Only the two packages below can be installed: the request names a database, never a package.
+// again. Only the packages below can be installed: the request names a database, never a package.
 // In Docker the image is built with them instead (build arg SQL_DRIVERS of the Dockerfiles, see docs/sql-connector.md).
 
 const fs = require("fs")
 const path = require("path")
 const { spawn } = require("child_process")
 
-const DRIVERS = { snowflake: "snowflake-sdk", bigquery: "@google-cloud/bigquery" }
+const DRIVERS = { snowflake: "snowflake-sdk", bigquery: "@google-cloud/bigquery", duckdb: "@duckdb/node-api", exasol: "@exasol/exasol-driver-ts", ignite: "apache-ignite-client" }
 const FOLDERS = { sc: "Source-Connector", qe: "Query-Engine" }
 const TIMEOUT = 15 * 60 * 1000
 

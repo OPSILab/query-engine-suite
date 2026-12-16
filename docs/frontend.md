@@ -23,6 +23,7 @@ Development notes are in `frontend/local.md`.
 | Configuration | `/configuration` | everyone | what can be seen of the Source-Connector configuration, read only (below) |
 | Source connector | `/source-connector` | logged users | rebuild, [reset of the APIs](incremental-apis.html#reset) (incremental or not), [backups of the API data](source-connector.html#backups-of-the-api-data), [Orion queue](orion-notifications.html#the-queue) |
 | Cache | `/cache` | logged users | [versions, backups, deactivation](cache.html) |
+| Changelog | `/changelog` | everyone | the changes of the suite week by week, in Italian or in English (`src/assets/changelog`: one Markdown file per week and language, `index.json` the list of the weeks; below) |
 
 Source connector and Cache are hidden from the menu when nobody is logged in, and their routes are guarded.
 
@@ -171,6 +172,12 @@ A user logged in can choose the layout with the four icons at the right of **Rea
 in that browser (`localStorage`, `qe.presetSearchesLayout`) and applies only while logged in; `presetSearchesLayout` stays
 the default (choosing it again forgets the choice, so a later change of `config.json` applies again). Without a login
 the icons are not shown and the layout is the one of `config.json`.
+
+**Changelog.** The files are in `frontend/src/assets/changelog/` (`it/2026-W51.md`, `en/2026-W51.md`...), so that
+the image of the frontend has them; `index.json` lists the weeks, newest first (`{ "week": "2026-W51", "from":
+"2026-12-14", "to": "2026-12-20" }`). The page shows the newest one, in the language of the site (the choice of
+Italiano / English is remembered in the browser); a week missing in one language is shown in the other. The Markdown
+is shown as text, headings, lists, `code`, bold, italic and links: no HTML of the files gets into the page.
 
 ## Login modes
 
