@@ -155,6 +155,9 @@ module.exports = {
   // Simple search: besides the MinIO files, the APIs of apiConnectorConfig.apiUrls (same format as in the
   // Source-Connector config; an API with simpleSearch: false is skipped) and Orion are searched live.
   // What is left out is reported to the frontend, which shows it as a warning.
+  // The plugins turned off (plugins/<id>, the name of the folder; e.g. ["db2", "hana"]): their databases are not
+  // read. The same list in the config of both backends. To remove a plugin for good, delete its folder in both.
+  plugins: { disabled: [] },
   simpleSearchOptions: {
     minio: true,
     api: true,             // or { enabled: true, mappedApis: "live" | "mapped" }: the APIs with a mapID searched in their answer as it is (live, default) or mapped by the Data Model Mapper

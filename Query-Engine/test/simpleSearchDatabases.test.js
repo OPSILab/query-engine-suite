@@ -5,6 +5,10 @@
 const { stub, load, config, resetConfig } = require("./helpers/env")
 const { test, describe, before, after, beforeEach } = require("node:test")
 const assert = require("node:assert/strict")
+const fs = require("fs")
+const path = require("path")
+// a test of a database of a plugin (plugins/<id>): skipped without it
+const withoutPlugin = (t, id) => !fs.existsSync(path.join(__dirname, "..", "plugins", id, "index.js")) && (t.skip(`needs the plugin ${id}`), true)
 const express = require("express")
 const { types } = require("cassandra-driver")
 
@@ -214,14 +218,14 @@ describe("SQL tables", () => {
     })
 
     test("MariaDB / MySQL", async t => {
-        if (skipWithout(t, "mysql")) return
+        if (withoutPlugin(t, "mysql") || skipWithout(t, "mysql")) return
         config.sqlConnectorConfig.tables = [{ name: "Orders", client: "mariadb", connection: mysql, table: "orders" }]
         assert.deepEqual((await simpleSearch("Tent")).body.map(r => [r.raw.item, r.raw.price]), [["Tent pegs", "9.90"]])
         assert.deepEqual((await simpleSearch("120.5")).body.map(r => r.raw.id), [1])
     })
 
     test("ClickHouse: LIKE without ESCAPE, the wildcards of the value escaped with a backslash", async t => {
-        if (skipWithout(t, "clickhouse")) return
+        if (withoutPlugin(t, "clickhouse") || skipWithout(t, "clickhouse")) return
         config.sqlConnectorConfig.tables = [{ name: "Readings", client: "clickhouse", connection: clickhouse, table: "readings" }]
         // the database finds Rome and rome (any case), then the comparison of every source keeps the exact case
         assert.deepEqual((await simpleSearch("Rome")).body.map(r => [r.raw.id, r.raw.sensor, r.source]), [[1, "S1", `clickhouse://${clickhouse.host}:${clickhouse.port}/${SOURCE_DB}/readings`]])

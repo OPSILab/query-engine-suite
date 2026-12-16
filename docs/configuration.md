@@ -20,6 +20,7 @@ These must have the **same value** in the Query-Engine and in the Source-Connect
 | `hideFieldsSecret` | Source-Connector and Query-Engine (same value): the key of the pseudonyms of the [hidden fields](source-connector.html#hidden-fields-personal-data) (`hideFields` on an API); long and random, never committed |
 | `apiBackup.mongoDb` / `apiBackup.maxBackups` | Source-Connector: the MongoDB database of the [backups of the API data](source-connector.html#backups-of-the-api-data) (empty: `<main database>_backups`) and the most kept (10; 0: no limit) |
 | `mongo`, `postgreConfig` | the same databases |
+| `plugins.disabled` | the [plugins](development.html#plugins-pluginsid) turned off, by folder name (e.g. `["db2", "hana"]`): their databases are not read |
 | `authConfig.clientId`, `publicKey`, `idmHost`, `authRealm` | the same Keycloak client |
 
 The two backends can also read **one `config.js`** (in containers, each one with its own copy, or on the same
