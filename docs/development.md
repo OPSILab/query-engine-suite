@@ -53,7 +53,7 @@ and the connectors that are on in `sourceConnectors` of `config.js` (each one is
 | `plugins.js` | the registry of the plugins (`plugins/<id>`): loads them, checks their interface (`apiVersion`), `config.plugins.disabled` - shared |
 | `sqlClients.js` | the databases of the SQL connector (`CLIENTS`: those of the plugins, then the tables that are not SQL), optional drivers (`DRIVERS`), checks and SELECTs - shared |
 | `sqlCommon.js` | what the SQL plugins share: quoting, pages, `driver()`, the address of HTTP APIs, literals - shared |
-| `tableSources.js` | tables that are not SQL: Google Sheets, Delta Lake, Iceberg, Hudi, Hive, Prometheus, Loki - shared |
+| `tableSources.js` | what the tables that are not SQL share (their plugins: googlesheets, deltalake, iceberg, hive, hudi, prometheus, loki): pages of rows, MinIO / S3, Avro, the HTTP APIs of Prometheus and Loki - shared |
 | `nosqlClients.js` | Cassandra, Redis, external MongoDB, Elasticsearch clients and checks - shared |
 | `parquetFiles.js` | Parquet files as rows (hyparquet) - shared |
 | `httpClient.js` | the HTTP client of both services (in place of axios) - shared |
@@ -97,7 +97,8 @@ whole `plugins/` folder: the same in `Source-Connector/` and `Query-Engine/`. Ch
 
 ## Plugins (`plugins/<id>/`)
 
-Each SQL database (or family: `postgres` gives postgres and redshift, `mysql` gives mysql, mariadb, singlestore) is a
+Each SQL database (or family: `postgres` gives postgres and redshift, `mysql` gives mysql, mariadb, singlestore) and
+each table that is not SQL (`googlesheets`, `deltalake`, `iceberg`, `hive`, `hudi`, `prometheus`, `loki`) is a
 plugin: a folder with `index.js` (its adapter and its description) and `test/` (its tests, run by `npm test` of the
 Source-Connector). The core (`utils/sqlClients.js`, the connector, the Simple search, the origins) never names one:
 it reads them through `utils/plugins.js`. The interface, version 1:
@@ -106,6 +107,8 @@ it reads them through `utils/plugins.js`. The interface, version 1:
 module.exports = {
   apiVersion: 1, id: "hana", name: "SAP HANA", description: "...",
   sqlClients: { hana: { open, placeholder, page, quote, text, defaultPort, needs, driver, optionalDriver, orderRequired, backslashLike, databaseHint } },
+  // or, a table that is not SQL: open(connection) -> { pages(entry, size, options), close }
+  tableClients: { hudi: { open, needs, driver, databaseHint, tableHint, series, language, defaultPort } },
   helpers: { /* functions of its own, for its tests */ }
 }
 ```
@@ -115,8 +118,9 @@ module.exports = {
   themselves (`test/helpers/plugins.js`, `needs("mysql")`); the core needs `postgres` for its own tests.
 - **A capability for some plugins only**: an optional key of the interface (the core uses it where a plugin has it);
   a change every plugin must follow is `apiVersion: 2`, and a plugin still at 1 is not loaded (the log says why).
-- Not plugins yet: the tables that are not SQL (`utils/tableSources.js`) and the other connectors (Cassandra, Redis,
-  MongoDB, Elasticsearch, Kafka).
+- Not plugins yet: the other connectors (Cassandra, Redis, MongoDB, Elasticsearch, Kafka). The tests of the tables
+  that are not SQL are still in `test/tableSources.test.js` and `test/seriesSources.test.js` (fixtures in
+  `test/fixtures/lakehouse`), each skipped without its plugin.
 
 ## Frontend (`frontend/src/app/`)
 
@@ -157,10 +161,11 @@ entries, e.g. `SQL_ENTRY`), `ui/app.js` (the page), `ui/index.html`, `ui/style.c
 
 ### Add a table that is not SQL
 
-As above, but the adapter is a section of `utils/tableSources.js` (`open` -> `{ pages(entry, size), close }`, a case
-in `open()`), the entry in `CLIENTS` has `rows: true` and its own branch in `checkTable` when its configuration
-differs; `sqlConnector.readAll` and the Simple search read it through `pages`. Wizard: `NOT_SQL` and its fields.
-Tests: `Source-Connector/test/tableSources.test.js`, `seriesSources.test.js`, `Query-Engine/test/simpleSearchTables.test.js`.
+As above, but the plugin gives `tableClients` (`open(connection)` -> `{ pages(entry, size, options), close }`, with the
+helpers of `utils/tableSources.js`): `CLIENTS` marks it `rows: true`; `checkTable` asks for a `table` (`tableHint`,
+`databaseHint` in its messages) or, with `series: true`, a `query` in its `language` over a range of time;
+`sqlConnector.readAll` and the Simple search read it through `pages`. Wizard: `NOT_SQL` and its fields. Tests: in
+`plugins/<id>/test/`, or a fake API like those of `Source-Connector/test/seriesSources.test.js`.
 
 ### Add a connector (a new kind of source)
 
