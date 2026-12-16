@@ -522,7 +522,7 @@ module.exports = {
         }
         // API / Orion records and the rows of the databases are public data: searched for the public visibility (or
         // everything, with disableAuth)
-        const live = ["api", "orion", "sql", "redis", "cassandra", "mongodb", "elasticsearch", "kafka"]
+        const live = ["api", "orion", "sql", ...require("../../utils/plugins").connectors().map(connector => connector.key)]
         if ((visibility == "public" || config.authConfig?.disableAuth) && live.some(c => selected.has(c))) {
             warnings.push(...simpleSearch.limits().filter(w => w.collection != "minio" && selected.has(w.collection)))
             objects.push(...await simpleSearch.searchLive(query.value, warnings, Object.fromEntries(live.map(c => [c, selected.has(c)]))))

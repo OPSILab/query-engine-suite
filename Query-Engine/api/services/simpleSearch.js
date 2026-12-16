@@ -40,11 +40,13 @@ const { mappingOf, mapItems } = require('../../utils/dataMapper')
 // the live requests aborted when the client cancels the search (signal() is undefined outside a request)
 const requestCancel = require('./requestCancel')
 
+const plugins = require('../../utils/plugins')
+// the connectors of the plugins (plugins/<id>, connector): on or off by default (searchByDefault), their limits
 const DEFAULTS = {
-    minio: true, api: true, orion: false, sql: true, redis: true, cassandra: false, mongodb: false, elasticsearch: true, kafka: false,
-    maxPages: 20, maxOrionEntities: 20, maxResults: 1000, timeout: 30000, minioConcurrency: 1,
-    maxRedisKeys: 10000, maxStreamEntries: 1000, maxCassandraRows: 10000, maxMongoDocs: 10000, maxKafkaMessages: 1000, maxTableRows: 10000,
-    mappedApis: "live"
+    minio: true, api: true, orion: false, sql: true,
+    maxPages: 20, maxOrionEntities: 20, maxResults: 1000, timeout: 30000, minioConcurrency: 1, maxTableRows: 10000,
+    mappedApis: "live",
+    ...Object.assign({}, ...plugins.connectors().map(connector => ({ [connector.key]: connector.searchByDefault !== false, ...(connector.searchLimits || {}) })))
 }
 const ORION_PAGE = 1000
 
@@ -69,13 +71,15 @@ function apiSearchMode(api, o = options()) {
     return mode == "mapped" ? "mapped" : "live"
 }
 
-// The collections the Simple search reads (GET /api/collections, simpleSearch): minio and api unless turned off,
-// orion, cassandra, mongodb and kafka only when turned on, sql, redis and elasticsearch unless turned off; the others never
+// The collections the Simple search reads (GET /api/collections, simpleSearch): minio, api and sql unless turned off,
+// orion only when turned on, those of the plugins as their searchByDefault says (e.g. cassandra, mongodb and kafka only
+// when turned on, redis and elasticsearch unless turned off); the others never
 function searchable(collection) {
     const o = options()
-    if (["orion", "cassandra", "mongodb", "kafka"].includes(collection))
+    const plugin = plugins.connectorOf(collection)
+    if (collection == "orion" || plugin?.searchByDefault === false)
         return o[collection] === true
-    if (["minio", "api", "sql", "redis", "elasticsearch"].includes(collection))
+    if (["minio", "api", "sql"].includes(collection) || plugin)
         return o[collection] !== false
     return false
 }

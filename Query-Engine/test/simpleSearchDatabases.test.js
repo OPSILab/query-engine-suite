@@ -8,6 +8,7 @@ const assert = require("node:assert/strict")
 const fs = require("fs")
 const path = require("path")
 // a test of a database of a plugin (plugins/<id>): skipped without it
+const needs = (...ids) => ({ skip: !ids.every(id => fs.existsSync(path.join(__dirname, "..", "plugins", id, "index.js"))) && `needs the plugins ${ids.join(", ")}` })
 const withoutPlugin = (t, id) => !fs.existsSync(path.join(__dirname, "..", "plugins", id, "index.js")) && (t.skip(`needs the plugin ${id}`), true)
 const express = require("express")
 const { types } = require("cassandra-driver")
@@ -156,8 +157,8 @@ beforeEach(() => {
     config.apiConnectorConfig.apiUrls = []
     // the collections of the connectors, declared
     Object.assign(config.collections, { sql: { mongo: "sql" }, redis: { mongo: "redis" }, cassandra: { mongo: "cassandra" }, mongodb: { mongo: "mongodb" }, elasticsearch: { mongo: "elasticsearch" }, kafka: { mongo: "kafka" } })
-    databases.setCassandraClientFactory()
-    databases.setKafkaClientFactory()
+    databases.setClientFactory("cassandra")
+    databases.setClientFactory("kafka")
 })
 
 async function simpleSearch(value, collections = "sql,redis,cassandra,mongodb,elasticsearch,kafka") {
@@ -235,7 +236,7 @@ describe("SQL tables", () => {
     })
 })
 
-describe("Redis sources", () => {
+describe("Redis sources", needs("redis"), () => {
     test("the keys of a pattern and the latest entries of a stream (maxStreamEntries); off: a warning", async t => {
         if (skipWithout(t, "redis")) return
         const connection = { ...connectionOf(REDIS_URL), db: 6 }
@@ -258,7 +259,7 @@ describe("Redis sources", () => {
     })
 })
 
-describe("MongoDB sources", () => {
+describe("MongoDB sources", needs("mongodb"), () => {
     test("off by default; on: the documents of the filter read and compared, at most maxMongoDocs", async t => {
         if (skipWithout(t, "mongodb")) return
         const source = { name: "Events", connection: { uri: MONGO_URL }, database: SOURCE_DB, collection: "events", filter: { status: "published" } }
@@ -278,7 +279,7 @@ describe("MongoDB sources", () => {
     })
 })
 
-describe("Elasticsearch / OpenSearch indices", () => {
+describe("Elasticsearch / OpenSearch indices", needs("elasticsearch"), () => {
     test("the index searches (the query of the source with the value); maxResults; a server that fails", async () => {
         const index = { name: "Events", connection: { url: fakeSearch.url, apiKey: "S2V5" }, index: "events", query: { term: { status: "published" } } }
         config.elasticsearchConnectorConfig.indices = [index]
@@ -305,12 +306,12 @@ describe("Elasticsearch / OpenSearch indices", () => {
     })
 })
 
-describe("Kafka topics", () => {
+describe("Kafka topics", needs("kafka"), () => {
     const connection = { brokers: ["kafka.example:9092"], sasl: { mechanism: "plain", username: "reader", password: "secret" } }
     let fake
     beforeEach(() => {
         fake = createFakeKafka()
-        databases.setKafkaClientFactory(fake.client)
+        databases.setClientFactory("kafka", fake.client)
         config.simpleSearchOptions.kafka = true
     })
 
@@ -353,7 +354,7 @@ describe("Kafka topics", () => {
         // a consumer that never receives anything: what was read (nothing) after the timeout, the consumer closed
         const silent = createFakeKafka()
         silent.produce("cdc", [{ value: { city: "Rome" } }])
-        databases.setKafkaClientFactory((conn, options) => {
+        databases.setClientFactory("kafka", (conn, options) => {
             const client = silent.client(conn, options)
             return { ...client, consumer: opts => Object.assign(client.consumer(opts), { run: async () => { } }) }
         })
@@ -366,7 +367,7 @@ describe("Kafka topics", () => {
 
 // A real Elasticsearch (ELASTICSEARCH_TEST_URL, e.g. http://127.0.0.1:9202) and a real Kafka (KAFKA_TEST_BROKERS, e.g.
 // 127.0.0.1:9095): the servers of docker-compose.test-heavy.yml (npm run test:db:heavy)
-describe("a real Elasticsearch and a real Kafka", () => {
+describe("a real Elasticsearch and a real Kafka", needs("elasticsearch", "kafka"), () => {
     test("Elasticsearch (ELASTICSEARCH_TEST_URL): the documents of the index with the value", async t => {
         const url = process.env.ELASTICSEARCH_TEST_URL?.replace(/\/+$/, "")
         if (!url)
@@ -419,14 +420,14 @@ describe("a real Elasticsearch and a real Kafka", () => {
     })
 })
 
-describe("Cassandra tables", () => {
+describe("Cassandra tables", needs("cassandra"), () => {
     const connection = { host: "cass.example", localDataCenter: "dc1" }
     const ROWS = [
         { sensor: "S1", city: "Rome", id: types.Uuid.fromString("6b1af90b-44c9-4da5-a114-d2296aaa0001"), total: types.Long.fromNumber(7) },
         { sensor: "S2", city: "Sofia" },
         { sensor: "S3", city: "Rome" }
     ]
-    const fake = () => databases.setCassandraClientFactory(() => ({
+    const fake = () => databases.setClientFactory("cassandra", () => ({
         connect: async () => { },
         shutdown: async () => { },
         execute: async (cql, params, options) => {
@@ -452,7 +453,7 @@ describe("Cassandra tables", () => {
         assert.ok(codes(truncated.warnings).includes("CASSANDRA_TRUNCATED"))
     })
 
-    test("GET /api/collections: which collections the Simple search reads", async () => {
+    test("GET /api/collections: which collections the Simple search reads", needs("redis", "mongodb", "elasticsearch", "kafka"), async () => {
         const listed = async () => (await (await fetch(`${baseUrl}/collections`)).json()).collections.filter(c => ["sql", "redis", "cassandra", "mongodb", "elasticsearch", "kafka"].includes(c.id)).map(c => [c.id, c.simpleSearch])
         assert.deepEqual(await listed(), [["sql", true], ["redis", true], ["cassandra", false], ["mongodb", false], ["elasticsearch", true], ["kafka", false]])
         Object.assign(config.simpleSearchOptions, { sql: false, cassandra: true, mongodb: true, elasticsearch: false, kafka: true })
