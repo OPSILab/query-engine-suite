@@ -34,11 +34,11 @@ and the connectors that are on in `sourceConnectors` of `config.js` (each one is
 | `orionConnector.js` | the Orion (NGSI-LD) subscription: DCAT-AP distributions, then their data (through the Data Model Mapper when mapped) | `orion` (datapoints) |
 | `apiConnector.js` | the external REST APIs of `apiConnectorConfig.apiUrls`: polls, pages, batch, incremental windows | `api` |
 | `sqlConnector.js` | the tables of `sqlConnectorConfig.tables`: SQL databases (`utils/sqlClients.js`) and tables that are not SQL (`utils/tableSources.js`) | `sql` |
-| `cassandraConnector.js` | Cassandra tables (`utils/nosqlClients.js`) | `cassandra` |
-| `redisConnector.js` | Redis keys and streams (`utils/nosqlClients.js`) | `redis` |
-| `mongodbConnector.js` | collections of other MongoDB servers, also with change streams | `mongodb` |
-| `elasticsearchConnector.js` | Elasticsearch / OpenSearch indices | `elasticsearch` |
-| `kafkaConnector.js` | Kafka topics (also Debezium) | `kafka` |
+| plugin `cassandra` | Cassandra tables (`plugins/cassandra/connector.js`, its client `client.js`) | `cassandra` |
+| plugin `redis` | Redis keys and streams | `redis` |
+| plugin `mongodb` | collections of other MongoDB servers, also with change streams | `mongodb` |
+| plugin `elasticsearch` | Elasticsearch / OpenSearch indices | `elasticsearch` |
+| plugin `kafka` | Kafka topics (also Debezium) | `kafka` |
 | `postgresConnector.js` | not a source: the PostgreSQL client where the records are copied (`toPostgres`) | |
 
 ### Utilities (`utils/`)
@@ -49,12 +49,11 @@ and the connectors that are on in `sourceConnectors` of `config.js` (each one is
 | `sourceRecords.js` | storing records (MongoDB, PostgreSQL), shared by the API and Orion paths |
 | `rowDocuments.js` | documents of the database connectors (a row / key / entry each), replace by pages, scheduling of the polls |
 | `entriesStore.js` | the keys / values / entries of the suggestions, per origin |
-| `sourceOrigins.js` | the `source` of the documents of the database connectors (never credentials) - shared |
+| `sourceOrigins.js` | the `source` of the rows of the SQL connector (never credentials), the helpers of the origins of the plugins, `plainValue` - shared |
 | `plugins.js` | the registry of the plugins (`plugins/<id>`): loads them, checks their interface (`apiVersion`), `config.plugins.disabled` - shared |
 | `sqlClients.js` | the databases of the SQL connector (`CLIENTS`: those of the plugins, then the tables that are not SQL), optional drivers (`DRIVERS`), checks and SELECTs - shared |
 | `sqlCommon.js` | what the SQL plugins share: quoting, pages, `driver()`, the address of HTTP APIs, literals - shared |
 | `tableSources.js` | what the tables that are not SQL share (their plugins: googlesheets, deltalake, iceberg, hive, hudi, prometheus, loki): pages of rows, MinIO / S3, Avro, the HTTP APIs of Prometheus and Loki - shared |
-| `nosqlClients.js` | Cassandra, Redis, external MongoDB, Elasticsearch clients and checks - shared |
 | `parquetFiles.js` | Parquet files as rows (hyparquet) - shared |
 | `httpClient.js` | the HTTP client of both services (in place of axios) - shared |
 | `dataMapper.js`, `dmmEndpoints.js` | the Data Model Mapper and the addresses of its APIs (`dmmBaseUrl`) - shared |
@@ -76,7 +75,7 @@ and the connectors that are on in `sourceConnectors` of `config.js` (each one is
 |---|---|
 | `api/services/service.js` | the queries: Advanced search, SQL on PostgreSQL, the collections |
 | `api/services/simpleSearch.js` | Simple search: MinIO, the APIs, Orion live; its options (`simpleSearchOptions`) |
-| `api/services/simpleSearchDatabases.js` | Simple search on the databases of the connectors (SQL, Cassandra, Redis, MongoDB, Elasticsearch, Kafka) |
+| `api/services/simpleSearchDatabases.js` | Simple search on the databases of the connectors (SQL here; the others: the `search.js` of their plugin) |
 | `api/services/aggregate.js`, `extract.js`, `unwrap.js`, `dateFilter.js`, `queryGuards.js` | the parts of the Advanced search and the guards of the MongoDB queries built from the request |
 | `api/services/visibility.js`, `hideFields.js` | which results a user may see, pseudonyms of fields |
 | `api/services/queryCache.js`, `cacheRefresh.js` | the versioned cache of the GraphQL queries and its refresh |
@@ -90,16 +89,16 @@ and the connectors that are on in `sourceConnectors` of `config.js` (each one is
 
 ### Files shared by the two services
 
-`utils/httpClient.js`, `utils/sqlClients.js`, `utils/nosqlClients.js`, `utils/sourceOrigins.js`, `utils/parquetFiles.js`,
+`utils/httpClient.js`, `utils/sqlClients.js`, `utils/sourceOrigins.js`, `utils/parquetFiles.js`,
 `utils/dataMapper.js`, `utils/dmmEndpoints.js`, `utils/tableSources.js`, `utils/sqlCommon.js`, `utils/plugins.js` and the
 whole `plugins/` folder: the same in `Source-Connector/` and `Query-Engine/`. Change one, copy it to the other:
 `Query-Engine/test/sharedFiles.test.js` fails otherwise.
 
 ## Plugins (`plugins/<id>/`)
 
-Each SQL database (or family: `postgres` gives postgres and redshift, `mysql` gives mysql, mariadb, singlestore) and
-each table that is not SQL (`googlesheets`, `deltalake`, `iceberg`, `hive`, `hudi`, `prometheus`, `loki`) is a
-plugin: a folder with `index.js` (its adapter and its description) and `test/` (its tests, run by `npm test` of the
+Each SQL database (or family: `postgres` gives postgres and redshift, `mysql` gives mysql, mariadb, singlestore), each
+table that is not SQL (`googlesheets`, `deltalake`, `iceberg`, `hive`, `hudi`, `prometheus`, `loki`) and each connector
+besides the core ones (`cassandra`, `redis`, `mongodb`, `elasticsearch`, `kafka`) is a plugin: a folder with `index.js` (its adapter and its description) and `test/` (its tests, run by `npm test` of the
 Source-Connector). The core (`utils/sqlClients.js`, the connector, the Simple search, the origins) never names one:
 it reads them through `utils/plugins.js`. The interface, version 1:
 
@@ -109,6 +108,9 @@ module.exports = {
   sqlClients: { hana: { open, placeholder, page, quote, text, defaultPort, needs, driver, optionalDriver, orderRequired, backslashLike, databaseHint } },
   // or, a table that is not SQL: open(connection) -> { pages(entry, size, options), close }
   tableClients: { hudi: { open, needs, driver, databaseHint, tableHint, series, language, defaultPort } },
+  // or a connector: connector.js (Source-Connector), search.js (Query-Engine), client.js (both), required when used
+  connector: { key, flag, configKey, list, label, one, collection, publicKey, publicExtra, searchByDefault, searchLimits,
+               originOf(entry), start(), search(entry, value, context) },
   helpers: { /* functions of its own, for its tests */ }
 }
 ```
@@ -118,9 +120,9 @@ module.exports = {
   themselves (`test/helpers/plugins.js`, `needs("mysql")`); the core needs `postgres` for its own tests.
 - **A capability for some plugins only**: an optional key of the interface (the core uses it where a plugin has it);
   a change every plugin must follow is `apiVersion: 2`, and a plugin still at 1 is not loaded (the log says why).
-- Not plugins yet: the other connectors (Cassandra, Redis, MongoDB, Elasticsearch, Kafka). The tests of the tables
-  that are not SQL are still in `test/tableSources.test.js` and `test/seriesSources.test.js` (fixtures in
-  `test/fixtures/lakehouse`), each skipped without its plugin.
+- The core connectors are not plugins: MinIO, Orion, the APIs, the SQL connector (and `postgresConnector.js`, where the
+  records are copied). The tests of the tables that are not SQL are still in `test/tableSources.test.js` and
+  `test/seriesSources.test.js` (fixtures in `test/fixtures/lakehouse`), each skipped without its plugin.
 
 ## Frontend (`frontend/src/app/`)
 
@@ -169,19 +171,20 @@ helpers of `utils/tableSources.js`): `CLIENTS` marks it `rows: true`; `checkTabl
 
 ### Add a connector (a new kind of source)
 
-1. `Source-Connector/inputConnectors/<name>Connector.js` with `start()`; started in `index.js` under
-   `sourceConnectors.<name>Connector` (off by default in `config.template.js`).
-2. `utils/collections.js`: `CONNECTORS`, its default collection, `ORIGIN_FIELD`, its model.
-3. `utils/sourceOrigins.js` (both): its origin; `utils/nosqlClients.js` (both) when its client is shared.
-4. `utils/publicConfig.js`: its entries, without secrets.
-5. Query-Engine: its Simple search in `api/services/simpleSearchDatabases.js` (with its limit in
-   `simpleSearchOptions`), `config.template.js`.
-6. Wizard: the connector in `CONNECTORS` and its entry editor in `setup/ui/fields.js`.
-7. Frontend: `configuration/configuration.component.ts` (`CONNECTOR_LABELS`) and `services/source-connector.service.ts`
-   (`CONNECTOR_KEYS`, its type).
-8. `package.json` of both when its driver is always installed; else an optional driver.
-9. Docs: a page (and `docs/_data/navigation.yml`), `source-connector.md`, `configuration.md`, `index.md`.
-10. Tests (with a test server in `docker-compose.test.yml` or `.test-heavy.yml` when possible), changelog.
+1. `Source-Connector/plugins/<id>/`: `index.js` with its `connector` (key, flag `sourceConnectors.<id>Connector`,
+   `configKey` and `list` of its entries, labels, default collection, `publicKey`, `searchByDefault`, `searchLimits`,
+   `originOf`, `start`, `search`), `client.js` (checks, connection, reading, origin), `connector.js` (the copy, with
+   `utils/rowDocuments.js`), `search.js` (its Simple search, with `warning` / `withTimeout` of
+   `api/services/simpleSearchDatabases.js`), `test/`. The core picks it up by itself: started when its flag is on, its
+   collection, `GET /api/config`, the Simple search and its options.
+2. Copy the folder to `Query-Engine/plugins/<id>`.
+3. `config.template.js` of both: its flag (off) and its config, commented.
+4. Wizard (until its fields come from the plugins): the connector in `CONNECTORS` and its entry editor in
+   `setup/ui/fields.js`.
+5. Frontend (until it reads the plugins): `configuration/configuration.component.ts` (`CONNECTOR_LABELS`) and
+   `services/source-connector.service.ts` (`CONNECTOR_KEYS`).
+6. `package.json` of both when its driver is always installed; else an optional driver.
+7. Docs: a page (and `docs/_data/navigation.yml`), `source-connector.md`, `configuration.md`, `index.md`; changelog.
 
 ### Add a configuration key
 

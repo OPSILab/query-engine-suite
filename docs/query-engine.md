@@ -52,8 +52,8 @@ The tables and sources of the Source-Connector's [SQL](sql-connector.html), [Red
 [MongoDB](mongodb-connector.html), [Elasticsearch / OpenSearch](elasticsearch-connector.html), [Kafka](kafka-connector.html) connectors are searched **live** too, like the APIs (not their copies in MongoDB): the Query-Engine reads the same
 blocks of its own config (`sqlConnectorConfig.tables`, `redisConnectorConfig.sources`, `cassandraConnectorConfig.tables`,
 `mongodbConnectorConfig.sources`, `elasticsearchConnectorConfig.indices`, `kafkaConnectorConfig.topics`;
-one `config.js` can serve both backends) and connects with the same code (`utils/sqlClients.js`, `utils/nosqlClients.js`,
-`utils/sourceOrigins.js`: the same files in both, `test/sharedFiles.test.js` checks it). The collection must be
+one `config.js` can serve both backends) and connects with the same code (`utils/sqlClients.js`, `utils/sourceOrigins.js`
+and the plugins: the same files in both, `test/sharedFiles.test.js` checks it). The collection must be
 declared (`collections.sql` / `redis` / `cassandra` / `mongodb` / `elasticsearch` / `kafka`), selected in "Search in", and the visibility public (public data,
 as the APIs).
 
