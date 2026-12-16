@@ -30,3 +30,5 @@ Note: the "-" symbols in bucket name must be not included in the query
 The documentation of the suite is in [`docs/`](docs/index.md) (a Jekyll site): architecture, queries and paging,
 the query cache (versions, backups, deactivation), the status log, Orion notifications, incremental APIs,
 authentication, frontend, configuration and tests.
+
+The changes of each week, by area, are in [`changelog/`](changelog/README.md) (one file per week, in Italian).

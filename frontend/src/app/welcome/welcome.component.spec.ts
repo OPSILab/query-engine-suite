@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETUP_URL, WelcomeComponent, WelcomeGuard, setupSettings } from './welcome.component';
 
 const config = (settings: any) => ({ getSettings: (key: string, defaultValue?: any) => settings[key] ?? defaultValue }) as any;
-const router = (url = '/') => ({
+const router = (url = '/', current = '/') => ({
+  url: current,
   getCurrentNavigation: () => ({ extractedUrl: { toString: () => url } }),
   parseUrl: (u: string) => ({ redirect: u }),
   navigateByUrl: vi.fn(async () => true),
@@ -27,6 +28,14 @@ describe('the welcome page of a new installation (config.json "setup")', () => {
     expect(sessionStorage.getItem('qe.welcomeReturn')).toBe('/?mode=advanced');
     localStorage.setItem('qe.welcomeDone', 'true');
     expect(guard.canMatch()).toBe(true);
+  });
+
+  it('the guard: a link of the menu followed from the welcome page opens that page, and the welcome page is done', () => {
+    sessionStorage.setItem('qe.welcomeReturn', '/cache');
+    const guard = new WelcomeGuard(config({ setup: { enabled: true } }), router('/status-log', '/welcome'));
+    expect(guard.canMatch()).toBe(true);
+    expect(localStorage.getItem('qe.welcomeDone')).toBe('true');
+    expect(sessionStorage.getItem('qe.welcomeReturn')).toBeNull();
   });
 
   it('Start: remembered in the browser, back to the page asked; Log in: the login, then that page', () => {

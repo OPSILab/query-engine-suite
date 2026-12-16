@@ -19,6 +19,16 @@ export function setupSettings(config: ConfigService): SetupSettings {
   return { enabled: !!setup && setup.enabled === true, url };
 }
 
+/** The welcome page seen: not shown again in this browser; the page asked before it forgotten. */
+function markWelcomeDone(): void {
+  try {
+    localStorage.setItem(DONE_KEY, 'true');
+    sessionStorage.removeItem(RETURN_KEY);
+  } catch {
+    // shown again next time
+  }
+}
+
 function welcomeDone(): boolean {
   try {
     return localStorage.getItem(DONE_KEY) === 'true';
@@ -29,7 +39,9 @@ function welcomeDone(): boolean {
 
 /**
  * The home page, the first time in this browser with config.json "setup.enabled": the welcome page first (before
- * any page that asks the backends, and before the login). The page asked is opened after it.
+ * any page that asks the backends, and before the login). The page asked is opened after it. Its route has the
+ * empty path, tried for every url: every page goes through it. A link followed from the welcome page (the menu on
+ * the left) counts as done: the page chosen is opened, not the welcome page again.
  */
 @Injectable({ providedIn: 'root' })
 export class WelcomeGuard {
@@ -37,6 +49,10 @@ export class WelcomeGuard {
 
   canMatch(): boolean | UrlTree {
     if (!setupSettings(this.config).enabled || welcomeDone()) return true;
+    if (this.router.url.startsWith('/welcome')) {
+      markWelcomeDone();
+      return true;
+    }
     try {
       const asked = this.router.getCurrentNavigation()?.extractedUrl.toString();
       if (asked && asked !== '/' && !asked.startsWith('/welcome')) sessionStorage.setItem(RETURN_KEY, asked);

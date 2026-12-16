@@ -1,0 +1,32 @@
+# The index on the left of every page (_layouts/default.html): the groups, and the pages of each one, in this order.
+# A new page: add it here (title as it is shown, url: its file with .html; the home page is /).
+- group: Getting started
+  pages:
+    - { title: Home, url: / }
+    - { title: Guided setup, url: /setup.html }
+    - { title: Architecture, url: /architecture.html }
+    - { title: Configuration, url: /configuration.html }
+    - { title: Docker, url: /docker.html }
+- group: Query Engine
+  pages:
+    - { title: Query Engine, url: /query-engine.html }
+    - { title: Advanced search paging, url: /advanced-search-paging.html }
+    - { title: Query cache, url: /cache.html }
+    - { title: Status log, url: /status-log.html }
+    - { title: Authentication, url: /authentication.html }
+- group: Source Connector
+  pages:
+    - { title: Source Connector, url: /source-connector.html }
+    - { title: Orion notifications, url: /orion-notifications.html }
+    - { title: Incremental APIs, url: /incremental-apis.html }
+    - { title: SQL connector, url: /sql-connector.html }
+    - { title: Cassandra and Redis, url: /cassandra-redis-connectors.html }
+    - { title: MongoDB connector, url: /mongodb-connector.html }
+    - { title: Elasticsearch / OpenSearch, url: /elasticsearch-connector.html }
+    - { title: Kafka connector, url: /kafka-connector.html }
+- group: Frontend
+  pages:
+    - { title: Frontend, url: /frontend.html }
+- group: Development
+  pages:
+    - { title: Testing, url: /testing.html }
