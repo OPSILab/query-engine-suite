@@ -17,7 +17,7 @@ Enabled in `sourceConnectors` (at least one, or the Query-Engine finds nothing):
 | `minioConnector` | JSON, CSV, GeoJSON and [Parquet](#parquet-files) files in MinIO | synchronised at startup (unless `doNotSyncAtStart`), every `syncInterval` and by `PUT /api/query` |
 | `orionConnector` | Orion `DistributionDCAT-AP` entities: each one points to a dataset, mapped by the Data Model Mapper | [Orion notifications](orion-notifications.html) |
 | `apiConnector` | the APIs of `apiConnectorConfig.apiUrls`, polled every `pollInterval` | [Incremental APIs](incremental-apis.html) |
-| `sqlConnector` (off by default) | the tables of `sqlConnectorConfig.tables` in PostgreSQL, MySQL, SQL Server, Oracle and the other SQL databases; Google Sheets, Delta Lake, Iceberg, Hudi, Hive; Prometheus and Loki | [SQL connector](sql-connector.html) |
+| `sqlConnector` (off by default) | the tables of `sqlConnectorConfig.tables` in PostgreSQL, MySQL, SQL Server, Oracle, SAP HANA, Db2 and the other SQL databases; Google Sheets, Delta Lake, Iceberg, Hudi, Hive; Prometheus and Loki | [SQL connector](sql-connector.html) |
 | `cassandraConnector` (off by default) | the tables of `cassandraConnectorConfig.tables` in Cassandra / ScyllaDB | [Cassandra and Redis](cassandra-redis-connectors.html) |
 | `redisConnector` (off by default) | the keys and streams of `redisConnectorConfig.sources` | [Cassandra and Redis](cassandra-redis-connectors.html) |
 | `mongodbConnector` (off by default) | the collections of other MongoDB servers of `mongodbConnectorConfig.sources` | [MongoDB connector](mongodb-connector.html) |

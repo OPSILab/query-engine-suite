@@ -9,7 +9,8 @@ The `sqlConnector` of the Source-Connector reads tables of **external databases*
 of the `sql` collection: then the Advanced search, the suggestions, the aggregations and GraphQL find them like the
 other data, with no schema to declare. Supported: **PostgreSQL**, **Redshift**, **MySQL**, **MariaDB**, **SingleStore**,
 **SQL Server**, **Oracle** (12c and later), **ClickHouse**, **Snowflake**, **BigQuery**, **Apache Druid**, **Apache
-Pinot**, **DuckDB**, **Exasol**, **Apache Ignite**. And tables that are not SQL, read whole at every poll: **Google
+Pinot**, **DuckDB**, **Exasol**, **Apache Ignite**, **Vertica**, **SAP HANA**, **IBM Db2** (11.1 and later), **InfluxDB 3**
+(its SQL). And tables that are not SQL, read whole at every poll: **Google
 Sheets**; **Delta Lake**, **Iceberg** and **Hudi** tables and **Hive** partitioned folders on MinIO / S3
 ([below](#tables-that-are-not-sql)); the metrics of **Prometheus** and the logs of **Loki**, the last stretch of time
 at every poll ([below](#prometheus-and-loki)).
@@ -28,12 +29,16 @@ at every poll ([below](#prometheus-and-loki)).
 | `duckdb` | `@duckdb/node-api`, **not installed with the suite** | `database`: the database file, on the computer (or in the container) of the services; opened read only; no `host` |
 | `exasol` | `@exasol/exasol-driver-ts` (WebSocket), **not installed with the suite** | `host` (also a connection string, `exa1..3:8563`), port 8563; `database`: the schema (optional, `OPEN SCHEMA`); `options`: those of the driver, e.g. `validateServerCertificate: false` |
 | `ignite` | `apache-ignite-client` (thin client), **not installed with the suite** | `host` (several separated by commas), port 10800; `database`: the schema (default `PUBLIC`); `options.cache`: the cache the queries are sent through (default that of the table, `SQL_<SCHEMA>_<TABLE>`: needed with a `query`) |
+| `vertica` | `vertica-nodejs`, **not installed with the suite** | port 5433; `ssl: true` (TLS `require`) or the `tls_mode` (`"verify-full"`…) |
+| `hana` | `hdb` (pure JavaScript), **not installed with the suite** | port 30015 (SAP HANA Cloud: 443 with `ssl: true`); `database`: the tenant (optional, with the port of the system database, 3xx13); `table` as `SCHEMA.TABLE` (unquoted names are in capitals); `ssl: true` or TLS options (`ca`…) |
+| `db2` | `ibm_db`, **not installed with the suite** (it downloads the Db2 CLI driver from IBM when installed; built for glibc, so it may not work on the alpine images) | port 50000; `ssl: true`: `Security=SSL`; `options`: more keywords of the connection string (`{ CurrentSchema: "APP" }`); pages with `OFFSET … FETCH` (Db2 11.1 and later). Column names in capitals unless quoted |
+| `influxdb` | none (the SQL API of InfluxDB 3, `/api/v3/query_sql`) | port 8181, `ssl: true` for https; `database`: the database; `token`: a database token (read only); `table` a measurement. Its `time` column as a date (to the millisecond), good as `incrementalColumn`. Its API takes named params only, in the `WHERE` (`$p1`…). InfluxDB 1.x / 2.x have no SQL: not supported |
 | `bigquery` | `@google-cloud/bigquery`, **not installed with the suite** | `host`: the project; `database`: the dataset (the default one of the queries: `table: "events"` or `"dataset.events"`); `options`: `keyFilename` or `credentials: { client_email, private_key }` of a service account that can read, `location`. TIMESTAMP as dates, DATE / DATETIME / TIME as text, INT64 numbers when exact |
 
-The drivers of Snowflake, BigQuery (large: about 130 MB with their dependencies), DuckDB, Exasol and Ignite are not in
-the `package.json`: install them only where those databases are read (`snowflake-sdk`, `@google-cloud/bigquery`,
-`@duckdb/node-api`, `@exasol/exasol-driver-ts`, `apache-ignite-client`), in the Source-Connector (it reads the tables) and in
-the Query-Engine (its Simple search).
+The drivers of Snowflake, BigQuery (large: about 130 MB with their dependencies), DuckDB, Exasol, Ignite, Vertica, SAP
+HANA and Db2 are not in the `package.json`: install them only where those databases are read (`snowflake-sdk`,
+`@google-cloud/bigquery`, `@duckdb/node-api`, `@exasol/exasol-driver-ts`, `apache-ignite-client`, `vertica-nodejs`,
+`hdb`, `ibm_db`), in the Source-Connector (it reads the tables) and in the Query-Engine (its Simple search).
 
 - **Docker**: the `Dockerfile` of both has the build arg `SQL_DRIVERS`, empty by default. In the `.env` next to the
   `docker-compose.yml` (its `build` passes it on) `SQL_DRIVERS=snowflake-sdk` (or `"snowflake-sdk
@@ -49,8 +54,8 @@ the Query-Engine (its Simple search).
   removes the driver: install it again after them.
 
 Without them a table of that kind is not read and the log says which package is missing. They are tested with fakes
-of their API (`test/sqlCloud.test.js`, `test/sqlNewClients.test.js`; DuckDB with its real driver when installed):
-the first run on a real server is worth a look at the log. Druid and Pinot are tested with fakes of their API too.
+of their API (`test/sqlCloud.test.js`, `test/sqlNewClients.test.js`, `test/sqlEnterprise.test.js`; DuckDB with its real driver when installed):
+the first run on a real server is worth a look at the log. Druid, Pinot and InfluxDB are tested with fakes of their API too; Vertica, SAP HANA and Db2 with fakes of their drivers.
 
 ## Tables that are not SQL
 
@@ -135,6 +140,7 @@ sqlConnectorConfig: {
     {
       name: "Events of the municipality",
       client: "postgres",              // postgres | redshift | mysql | mariadb | singlestore | mssql | oracle | clickhouse | snowflake | bigquery
+                                       // | druid | pinot | duckdb | exasol | ignite | vertica | hana | db2 | influxdb (and the not SQL ones above)
       connection: { host: "db.example.org", port: 5432, database: "city", user: "reader", password: "...", ssl: false },
       table: "public.events",          // or query (below)
       idColumn: "id",                  // optional: the sourceId of the documents

@@ -27,7 +27,10 @@ test("status: per driver and service", () => {
         bigquery: { package: "@google-cloud/bigquery", sc: false, qe: true },
         duckdb: { package: "@duckdb/node-api", sc: false, qe: false },
         exasol: { package: "@exasol/exasol-driver-ts", sc: false, qe: false },
-        ignite: { package: "apache-ignite-client", sc: false, qe: false }
+        ignite: { package: "apache-ignite-client", sc: false, qe: false },
+        vertica: { package: "vertica-nodejs", sc: false, qe: false },
+        hana: { package: "hdb", sc: false, qe: false },
+        db2: { package: "ibm_db", sc: false, qe: false }
     })
     fs.rmSync(root, { recursive: true, force: true })
 })
