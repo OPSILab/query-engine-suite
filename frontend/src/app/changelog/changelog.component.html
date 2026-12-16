@@ -1,0 +1,43 @@
+<app-layout>
+<ng-container ngProjectAs="[topbar]">
+  <app-theme-picker></app-theme-picker>
+  <app-auth-link></app-auth-link>
+</ng-container>
+
+<div class="ds-page">
+  <section class="ap-panel">
+    <h1 class="ap-title">{{ 'Changelog' | translate }}</h1>
+    <p class="ap-subtitle">{{ 'Changelog info' | translate }}</p>
+  </section>
+
+  @if (!weeks.length && !loading) {
+  <section class="ap-card">
+    <p class="ap-message">{{ 'Changelog empty' | translate }}</p>
+  </section>
+  } @else {
+  <section class="ap-card cl-card">
+    <div class="cl-bar">
+      <label class="ap-field cl-week">
+        <span>{{ 'Changelog week' | translate }}</span>
+        <select class="ds-select" [value]="selected?.week" (change)="choose($any($event.target).value)">
+          @for (week of weeks; track week.week) {
+          <option [value]="week.week" [selected]="week.week === selected?.week">{{ week.week }}{{ periodOf(week) ? ' · ' + periodOf(week) : '' }}</option>
+          }
+        </select>
+      </label>
+      <div class="cl-languages" role="group" [attr.aria-label]="'Changelog language' | translate">
+        <button type="button" class="ds-ghost-button" [class.cl-active]="language === 'it'" [attr.aria-pressed]="language === 'it'" (click)="setLanguage('it')">Italiano</button>
+        <button type="button" class="ds-ghost-button" [class.cl-active]="language === 'en'" [attr.aria-pressed]="language === 'en'" (click)="setLanguage('en')">English</button>
+      </div>
+    </div>
+    @if (fallback) {
+    <p class="ap-notice" role="note">{{ 'Changelog other language' | translate }}</p>
+    }
+    @if (error) {
+    <p class="ap-message ap-message--error" role="alert">{{ error | translate }}</p>
+    }
+    <article class="cl-body" [class.cl-loading]="loading" [innerHTML]="html"></article>
+  </section>
+  }
+</div>
+</app-layout>

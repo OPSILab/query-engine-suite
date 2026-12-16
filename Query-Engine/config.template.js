@@ -177,7 +177,8 @@ module.exports = {
     maxStreamEntries: 1000,   // latest entries read per Redis stream
     maxCassandraRows: 10000,  // rows read per Cassandra table
     maxMongoDocs: 10000,      // documents read per MongoDB source
-    maxKafkaMessages: 1000    // latest messages read per partition of a Kafka topic
+    maxKafkaMessages: 1000,   // latest messages read per partition of a Kafka topic
+    maxTableRows: 10000       // rows read per table of the sql connector that is not SQL (Google Sheets, Delta Lake, Iceberg), compared here
   },
   // The databases of the Source-Connector, as in its config (the same blocks: one config.js can serve both): the
   // Simple search reads them live. Only the tables / sources and their connections are used here; a table or source

@@ -8,7 +8,9 @@ title: SQL connector
 The `sqlConnector` of the Source-Connector reads tables of **external databases** and stores each row as a document
 of the `sql` collection: then the Advanced search, the suggestions, the aggregations and GraphQL find them like the
 other data, with no schema to declare. Supported: **PostgreSQL**, **Redshift**, **MySQL**, **MariaDB** (SingleStore
-too, it speaks MySQL), **SQL Server**, **Oracle** (12c and later), **ClickHouse**, **Snowflake**, **BigQuery**.
+too, it speaks MySQL), **SQL Server**, **Oracle** (12c and later), **ClickHouse**, **Snowflake**, **BigQuery**,
+**Apache Druid**, **Apache Pinot**, **DuckDB**, **Exasol**, **Apache Ignite**. And tables that are not SQL, read whole
+at every poll: **Google Sheets**, **Delta Lake** and **Iceberg** tables on MinIO / S3 ([below](#tables-that-are-not-sql)).
 
 | `client` | Driver | Notes |
 |---|---|---|
@@ -18,10 +20,16 @@ too, it speaks MySQL), **SQL Server**, **Oracle** (12c and later), **ClickHouse*
 | `oracle` | `oracledb` (thin mode, no Instant Client) | the column names come back in capitals; `connection.database` is the service name |
 | `clickhouse` | `@clickhouse/client` (its HTTP interface) | port 8123, `ssl: true` for https (8443); user `default` when not given; dates as dates (UTC), 64-bit integers as numbers when exact, else text; the params typed from their value (`{p1:Int64}`, `DateTime64(3)`, `String`) |
 | `snowflake` | `snowflake-sdk`, **not installed with the suite** | `host`: the account (`xy12345.eu-central-1`, or the whole `….snowflakecomputing.com`); `database`; `options`: `warehouse`, `schema`, `role`, or `authenticator` / `privateKey` instead of the password. Column names in capitals unless quoted |
+| `druid` | none (its SQL API over HTTP) | `host`: the router (or the broker), port 8888, `ssl: true` for https (or `host` a whole `https://…` address); no `database`; `user` / `password`: basic auth. The params typed (`TIMESTAMP`, `BIGINT`, `VARCHAR`…), time zone UTC; `options.context`: more query context |
+| `pinot` | none (the SQL API of the broker) | `host`: the broker, port 8099; no `database`. Its API takes no params: the values are written in the SQL (text quoted, dates as milliseconds). The multi-stage engine (subqueries, `query` too); `options.multistage: false` for the single-stage one (`table` only) |
+| `duckdb` | `@duckdb/node-api`, **not installed with the suite** | `database`: the database file, on the computer (or in the container) of the services; opened read only; no `host` |
+| `exasol` | `@exasol/exasol-driver-ts` (WebSocket), **not installed with the suite** | `host` (also a connection string, `exa1..3:8563`), port 8563; `database`: the schema (optional, `OPEN SCHEMA`); `options`: those of the driver, e.g. `validateServerCertificate: false` |
+| `ignite` | `apache-ignite-client` (thin client), **not installed with the suite** | `host` (several separated by commas), port 10800; `database`: the schema (default `PUBLIC`); `options.cache`: the cache the queries are sent through (default that of the table, `SQL_<SCHEMA>_<TABLE>`: needed with a `query`) |
 | `bigquery` | `@google-cloud/bigquery`, **not installed with the suite** | `host`: the project; `database`: the dataset (the default one of the queries: `table: "events"` or `"dataset.events"`); `options`: `keyFilename` or `credentials: { client_email, private_key }` of a service account that can read, `location`. TIMESTAMP as dates, DATE / DATETIME / TIME as text, INT64 numbers when exact |
 
-The drivers of Snowflake and BigQuery are large (about 130 MB with their dependencies) and are not in the
-`package.json`: install them only where those databases are read, in the Source-Connector (it reads the tables) and in
+The drivers of Snowflake, BigQuery (large: about 130 MB with their dependencies), DuckDB, Exasol and Ignite are not in
+the `package.json`: install them only where those databases are read (`snowflake-sdk`, `@google-cloud/bigquery`,
+`@duckdb/node-api`, `@exasol/exasol-driver-ts`, `apache-ignite-client`), in the Source-Connector (it reads the tables) and in
 the Query-Engine (its Simple search).
 
 - **Docker**: the `Dockerfile` of both has the build arg `SQL_DRIVERS`, empty by default. In the `.env` next to the
@@ -32,13 +40,34 @@ the Query-Engine (its Simple search).
   FROM engineeringopsilab/source_connector:latest
   RUN npm install --no-save --omit=dev snowflake-sdk
   ```
-- **Without Docker**: the [guided setup](setup.html) has a button **Install the driver** on the tables of Snowflake and
-  BigQuery (it runs `npm install --no-save --omit=dev <driver>` in `Source-Connector` and `Query-Engine`), or the same
+- **Without Docker**: the [guided setup](setup.html) has a button **Install the driver** on the tables of those
+  databases (it runs `npm install --no-save --omit=dev <driver>` in `Source-Connector` and `Query-Engine`), or the same
   command by hand. Then restart both. `--no-save` leaves `package.json` as it is, so a later `npm ci` or `npm install`
   removes the driver: install it again after them.
 
 Without them a table of that kind is not read and the log says which package is missing. They are tested with fakes
-of their API (`test/sqlCloud.test.js`): the first run on a real account is worth a look at the log.
+of their API (`test/sqlCloud.test.js`, `test/sqlNewClients.test.js`; DuckDB with its real driver when installed):
+the first run on a real server is worth a look at the log. Druid and Pinot are tested with fakes of their API too.
+
+## Tables that are not SQL
+
+`client` `googlesheets`, `deltalake`, `iceberg` (`utils/tableSources.js`): a `table`, no `query` and no
+`incrementalColumn`; every poll reads the whole table and replaces what was stored for it (`idColumn` as for the
+others).
+
+| `client` | Connection | `table` |
+|---|---|---|
+| `googlesheets` | `database`: the id of the spreadsheet (`docs.google.com/spreadsheets/d/<id>/`); `apiKey` (a sheet anyone with the link can see), or a service account the sheet is shared with: `options.credentials` (`{ client_email, private_key }`) or `options.keyFilename` | the sheet (`"Sheet1"`) or a range (`"Sheet1!A1:F"`). The first row holds the names of the columns (an empty one: its letter, a repeated one: `name_2`); empty rows and cells are left out; numbers as numbers, dates as the sheet shows them |
+| `deltalake` | MinIO / S3: `host`, `port`, `ssl`, `user` the access key, `password` the secret key, `database` the bucket | the folder of the table (the one with `_delta_log`). The Parquet files of the current version (the last checkpoint, then the commits after it), with the values of the partition columns. Not supported, with an error: deletion vectors, column mapping |
+| `iceberg` | as `deltalake` | the folder of the table (the one with `metadata/`). The Parquet data files of the current snapshot (metadata file, manifest list, manifests). Not supported, with an error: row-level deletes (delete files), data files other than Parquet. No catalog is needed: the files are read directly |
+
+```js
+sqlConnectorConfig: { tables: [
+  { name: "Budget", client: "googlesheets", connection: { database: "1AbC…", apiKey: "…" }, table: "2026!A1:H" },
+  { name: "Sales", client: "deltalake", connection: { host: "minio", port: 9000, user: "…", password: "…", database: "lake" }, table: "warehouse/sales" },
+  { name: "Sensors", client: "iceberg", connection: { host: "minio", port: 9000, user: "…", password: "…", database: "lake" }, table: "warehouse/db/sensors" }
+] }
+```
 
 ## Configuration
 
@@ -136,7 +165,8 @@ Query-Engine find them.
 ## Simple search
 
 The Query-Engine searches these tables **live** in the Simple search (`simpleSearchOptions.sql`, on by default): the
-database itself looks for the value in every column. It needs the same `sqlConnectorConfig.tables` in its config, and
+database itself looks for the value in every column. The tables that are not SQL are read (at most
+`simpleSearchOptions.maxTableRows`, 10000) and compared in the Query-Engine. It needs the same `sqlConnectorConfig.tables` in its config, and
 the `sql` collection declared there. [Details](query-engine.html#simple-search-on-the-databases).
 
 ## GET /api/config

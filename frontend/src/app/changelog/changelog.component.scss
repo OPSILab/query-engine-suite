@@ -1,0 +1,36 @@
+.cl-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.cl-week select {
+  min-width: 240px;
+}
+.cl-languages {
+  display: flex;
+  gap: 6px;
+}
+.cl-active {
+  border-color: var(--ds-accent); color: var(--ds-accent);
+  font-weight: 600;
+}
+.cl-loading {
+  opacity: .5;
+}
+// the HTML of the Markdown (innerHTML) does not get the attributes of the component: ::ng-deep for its elements
+.cl-body {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.cl-body ::ng-deep {
+  :is(h2) { font-size: 1.35rem; margin: 18px 0 8px; }
+  :is(h3) { font-size: 1.12rem; margin: 22px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--ds-border); }
+  :is(h4) { font-size: 1rem; margin: 14px 0 4px; }
+  ul { margin: 6px 0 10px; padding-left: 22px; }
+  li { margin: 3px 0; }
+  code { font-size: .9em; padding: 1px 5px; border-radius: 5px; background: var(--ds-bg-sunken); }
+  em { opacity: .75; }
+}

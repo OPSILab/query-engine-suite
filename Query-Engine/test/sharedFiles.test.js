@@ -6,7 +6,7 @@ const assert = require("node:assert/strict")
 const fs = require("fs")
 const path = require("path")
 
-const SHARED = ["utils/httpClient.js", "utils/sqlClients.js", "utils/nosqlClients.js", "utils/sourceOrigins.js", "utils/parquetFiles.js", "utils/dataMapper.js"]
+const SHARED = ["utils/httpClient.js", "utils/sqlClients.js", "utils/nosqlClients.js", "utils/sourceOrigins.js", "utils/parquetFiles.js", "utils/dataMapper.js", "utils/dmmEndpoints.js", "utils/tableSources.js"]
 const here = path.join(__dirname, "..")
 const sourceConnector = path.join(here, "..", "Source-Connector")
 

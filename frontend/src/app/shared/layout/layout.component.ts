@@ -43,6 +43,10 @@ export class LayoutComponent {
       link: '/cache', label: 'Cache', loggedInOnly: true,
       icon: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6',
     },
+    {
+      link: '/changelog', label: 'Changelog',
+      icon: 'M8 4h11v16H8zM5 7v13h11M11 8h5M11 12h5M11 16h3',
+    },
   ];
 
   /** The entries shown: those for logged users only when someone is logged in. */

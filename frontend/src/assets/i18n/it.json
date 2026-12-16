@@ -473,5 +473,12 @@
   "Welcome use title": "Usa la Query Engine Suite",
   "Welcome use text": "Cerca nei dati con la Simple search, l'Advanced search, SQL e GraphQL.",
   "Welcome use button": "Inizia",
-  "Welcome once": "Questa pagina si vede una volta in questo browser; puoi riaprirla da /welcome."
+  "Welcome once": "Questa pagina si vede una volta in questo browser; puoi riaprirla da /welcome.",
+  "Changelog": "Changelog",
+  "Changelog info": "Le modifiche della suite, settimana per settimana: backend, frontend, configurazione guidata, documentazione, demo e test.",
+  "Changelog empty": "Ancora nessun changelog.",
+  "Changelog week": "Settimana",
+  "Changelog language": "Lingua del changelog",
+  "Changelog other language": "Questa settimana non è scritta nella lingua scelta: eccola nell'altra.",
+  "Changelog not found": "Non è stato possibile leggere il changelog di questa settimana."
 }

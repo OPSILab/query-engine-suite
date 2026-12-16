@@ -67,6 +67,27 @@ async function searchSql(entry, value, { add, full, warnings, options }) {
     let session
     try {
         session = await withTimeout(sqlClients.open(entry.client, entry.connection), options.timeout, "connection")
+        if (sqlClients.clientOf(entry.client).rows) {
+            // not SQL (Google Sheets, Delta Lake, Iceberg): the rows read, at most maxTableRows, compared here
+            const max = options.maxTableRows
+            let read = 0
+            const pages = session.pages(entry, Math.min(1000, max))
+            for (; ;) {
+                const next = await withTimeout(pages.next(), options.timeout, "rows")
+                if (next.done)
+                    break
+                for (const row of next.value)
+                    add(plainValue(row), name, origin, { sql: name })
+                read += next.value.length
+                if (full())
+                    break
+                if (read >= max) {
+                    warnings.push(warning("runtime", "SQL_TRUNCATED", `SQL table "${name}": only its first ${read} rows are searched (simpleSearchOptions.maxTableRows)`, name))
+                    break
+                }
+            }
+            return
+        }
         const columns = await withTimeout(session.columns(sqlClients.columnsSelect(entry)), options.timeout, "columns")
         const { sql, params } = sqlClients.searchSelect(entry, columns, value, options.maxResults)
         const rows = await withTimeout(session.query(sql, params), options.timeout, "search")

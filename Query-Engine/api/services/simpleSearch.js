@@ -13,6 +13,8 @@
 //                            default: their rows / documents / messages are read one by one)
 //   maxRedisKeys, maxStreamEntries, maxCassandraRows, maxMongoDocs, maxKafkaMessages   keys, latest stream entries,
 //                            rows, documents, latest messages per partition read per source
+//   maxTableRows             rows read per table of the sql connector that is not SQL (Google Sheets, Delta Lake,
+//                            Iceberg: read and compared here)
 //   maxPages                 pages read from a paginated API
 //   maxOrionEntities         Orion entities downloaded per search
 //   maxResults               matching records returned by the live sources
@@ -41,7 +43,7 @@ const requestCancel = require('./requestCancel')
 const DEFAULTS = {
     minio: true, api: true, orion: false, sql: true, redis: true, cassandra: false, mongodb: false, elasticsearch: true, kafka: false,
     maxPages: 20, maxOrionEntities: 20, maxResults: 1000, timeout: 30000, minioConcurrency: 1,
-    maxRedisKeys: 10000, maxStreamEntries: 1000, maxCassandraRows: 10000, maxMongoDocs: 10000, maxKafkaMessages: 1000,
+    maxRedisKeys: 10000, maxStreamEntries: 1000, maxCassandraRows: 10000, maxMongoDocs: 10000, maxKafkaMessages: 1000, maxTableRows: 10000,
     mappedApis: "live"
 }
 const ORION_PAGE = 1000

@@ -26,7 +26,7 @@
             perFile: "Per file", partsDiffer: "I file hanno valori diversi per questa impostazione: sotto quello di ciascuno.",
             alignAll: "Usa il valore qui sopra per tutti", partComputed: "valore calcolato nel file, non modificabile qui",
             services: { fe: "Frontend", sc: "Source-Connector", qe: "Query-Engine" },
-            driverMissing: "Il driver {pkg} non viene installato con la suite (è grande, circa 130 MB): senza, questa tabella non viene letta.",
+            driverMissing: "Il driver {pkg} non viene installato con la suite: senza, questa tabella non viene letta.",
             driverInstalled: "Driver {pkg} installato in: {where}.", driverPartly: "Manca ancora in: {where}.",
             driverInstall: "Installa il driver su questo computer", driverInstalling: "Installazione in corso, può richiedere qualche minuto…",
             driverDone: "Installato: riavvia il Source-Connector e il Query-Engine perché lo usino.", driverFailed: "Installazione non riuscita",
@@ -57,7 +57,7 @@
             perFile: "Per file", partsDiffer: "The files have different values for this setting: below the one of each.",
             alignAll: "Use the value above for all", partComputed: "value computed in the file, not editable here",
             services: { fe: "Frontend", sc: "Source-Connector", qe: "Query-Engine" },
-            driverMissing: "The driver {pkg} is not installed with the suite (it is large, about 130 MB): without it this table is not read.",
+            driverMissing: "The driver {pkg} is not installed with the suite: without it this table is not read.",
             driverInstalled: "Driver {pkg} installed in: {where}.", driverPartly: "Still missing in: {where}.",
             driverInstall: "Install the driver on this computer", driverInstalling: "Installing, it can take a few minutes…",
             driverDone: "Installed: restart the Source-Connector and the Query-Engine so that they use it.", driverFailed: "Installation failed",
@@ -96,7 +96,7 @@
     const clone = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value))
     const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
     const isComputed = v => v !== null && typeof v == "object" && typeof v.$computed == "string"
-    const SECRET_KEY = /pass|secret|token|api[-_]?key|access[-_]?key|authorization/i
+    const SECRET_KEY = /pass|secret|token|api[-_]?key|access[-_]?key|private[-_]?key|authorization/i
 
     function el(tag, attrs = {}, ...children) {
         const node = document.createElement(tag)

@@ -12,6 +12,7 @@ import { SourceConnectorComponent } from './source-connector/source-connector.co
 import { CacheComponent } from './cache/cache.component';
 import { ConfigurationComponent } from './configuration/configuration.component';
 import { WelcomeComponent, WelcomeGuard } from './welcome/welcome.component';
+import { ChangelogComponent } from './changelog/changelog.component';
 
 export const routes: Routes = [
   // before '' (an empty path is tried for every url: its WelcomeGuard would send /welcome to itself)
@@ -46,6 +47,8 @@ export const routes: Routes = [
     canActivate: [LoggedInGuard],
   },
   // The Keycloak login: /keycloak-auth (to Keycloak), /keycloak-auth/callback (back from it), /keycloak-auth/logout
+  // the changes of the suite week by week (assets/changelog): no guard, no request to the backends
+  { path: 'changelog', component: ChangelogComponent },
   { path: 'keycloak-auth', component: AuthLoginComponent },
   { path: 'keycloak-auth/callback', component: AuthCallbackComponent },
   { path: 'keycloak-auth/logout', component: AuthLogoutComponent },
