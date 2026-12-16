@@ -35,7 +35,7 @@ and the connectors that are on in `sourceConnectors` of `config.js` (each one is
 | `apiConnector.js` | the external REST APIs of `apiConnectorConfig.apiUrls`: polls, pages, batch, incremental windows | `api` |
 | `sqlConnector.js` | the tables of `sqlConnectorConfig.tables`: SQL databases (`utils/sqlClients.js`) and tables that are not SQL (`utils/tableSources.js`) | `sql` |
 | `cassandraConnector.js` | Cassandra tables (`utils/nosqlClients.js`) | `cassandra` |
-| `redisConnector.js` | Redis keys and streams (`utils/redisReader.js`) | `redis` |
+| `redisConnector.js` | Redis keys and streams (`utils/nosqlClients.js`) | `redis` |
 | `mongodbConnector.js` | collections of other MongoDB servers, also with change streams | `mongodb` |
 | `elasticsearchConnector.js` | Elasticsearch / OpenSearch indices | `elasticsearch` |
 | `kafkaConnector.js` | Kafka topics (also Debezium) | `kafka` |
@@ -50,7 +50,9 @@ and the connectors that are on in `sourceConnectors` of `config.js` (each one is
 | `rowDocuments.js` | documents of the database connectors (a row / key / entry each), replace by pages, scheduling of the polls |
 | `entriesStore.js` | the keys / values / entries of the suggestions, per origin |
 | `sourceOrigins.js` | the `source` of the documents of the database connectors (never credentials) - shared |
-| `sqlClients.js` | one adapter per SQL database (`CLIENTS`), optional drivers (`DRIVERS`), checks and SELECTs - shared |
+| `plugins.js` | the registry of the plugins (`plugins/<id>`): loads them, checks their interface (`apiVersion`), `config.plugins.disabled` - shared |
+| `sqlClients.js` | the databases of the SQL connector (`CLIENTS`: those of the plugins, then the tables that are not SQL), optional drivers (`DRIVERS`), checks and SELECTs - shared |
+| `sqlCommon.js` | what the SQL plugins share: quoting, pages, `driver()`, the address of HTTP APIs, literals - shared |
 | `tableSources.js` | tables that are not SQL: Google Sheets, Delta Lake, Iceberg, Hudi, Hive, Prometheus, Loki - shared |
 | `nosqlClients.js` | Cassandra, Redis, external MongoDB, Elasticsearch clients and checks - shared |
 | `parquetFiles.js` | Parquet files as rows (hyparquet) - shared |
@@ -60,7 +62,6 @@ and the connectors that are on in `sourceConnectors` of `config.js` (each one is
 | `incrementalState.js`, `resetIncremental.js` | the windows of the incremental APIs, their reset |
 | `snapshotRecords.js`, `pollStatus.js`, `apiBackups.js`, `hideFields.js` | non incremental API polls, the status of paginated polls, backups of the API data, pseudonyms of fields |
 | `datapoints.js`, `datapointRules.js`, `distributionCheck.js`, `idraCatalog.js`, `requestQueue.js` | the Orion path: datapoints, their indexing rules, when a distribution is mapped again, Idra, notifications one at a time |
-| `redisReader.js` | reading Redis (connector and live Simple search) |
 | `rebuild.js`, `jobLocks.js` | rebuilding from the collections, and its coordination with the polls |
 | `cacheRefresh.js` | asks the Query-Engine to refresh its cache when datapoints change |
 | `requestLog.js` | every HTTP request saved in `statuslog` (the Status log page) |
@@ -90,8 +91,32 @@ and the connectors that are on in `sourceConnectors` of `config.js` (each one is
 ### Files shared by the two services
 
 `utils/httpClient.js`, `utils/sqlClients.js`, `utils/nosqlClients.js`, `utils/sourceOrigins.js`, `utils/parquetFiles.js`,
-`utils/dataMapper.js`, `utils/dmmEndpoints.js`, `utils/tableSources.js`: the same file in `Source-Connector/utils/` and
-`Query-Engine/utils/`. Change one, copy it to the other: `Query-Engine/test/sharedFiles.test.js` fails otherwise.
+`utils/dataMapper.js`, `utils/dmmEndpoints.js`, `utils/tableSources.js`, `utils/sqlCommon.js`, `utils/plugins.js` and the
+whole `plugins/` folder: the same in `Source-Connector/` and `Query-Engine/`. Change one, copy it to the other:
+`Query-Engine/test/sharedFiles.test.js` fails otherwise.
+
+## Plugins (`plugins/<id>/`)
+
+Each SQL database (or family: `postgres` gives postgres and redshift, `mysql` gives mysql, mariadb, singlestore) is a
+plugin: a folder with `index.js` (its adapter and its description) and `test/` (its tests, run by `npm test` of the
+Source-Connector). The core (`utils/sqlClients.js`, the connector, the Simple search, the origins) never names one:
+it reads them through `utils/plugins.js`. The interface, version 1:
+
+```js
+module.exports = {
+  apiVersion: 1, id: "hana", name: "SAP HANA", description: "...",
+  sqlClients: { hana: { open, placeholder, page, quote, text, defaultPort, needs, driver, optionalDriver, orderRequired, backslashLike, databaseHint } },
+  helpers: { /* functions of its own, for its tests */ }
+}
+```
+
+- **Turn one off**: `plugins.disabled: ["hana"]` in the `config.js` of both backends (restart).
+- **Remove one**: delete `plugins/<id>` in both services and commit. The core tests that use its databases skip
+  themselves (`test/helpers/plugins.js`, `needs("mysql")`); the core needs `postgres` for its own tests.
+- **A capability for some plugins only**: an optional key of the interface (the core uses it where a plugin has it);
+  a change every plugin must follow is `apiVersion: 2`, and a plugin still at 1 is not loaded (the log says why).
+- Not plugins yet: the tables that are not SQL (`utils/tableSources.js`) and the other connectors (Cassandra, Redis,
+  MongoDB, Elasticsearch, Kafka).
 
 ## Frontend (`frontend/src/app/`)
 
@@ -118,17 +143,17 @@ entries, e.g. `SQL_ENTRY`), `ui/app.js` (the page), `ui/index.html`, `ui/style.c
 
 ### Add a database to the SQL connector
 
-1. `utils/sqlClients.js` (Source-Connector), copied to the Query-Engine: an entry in `CLIENTS` (`driver`, `open`,
-   `placeholder`, `page`, `defaultPort`, `quote`, `text`, `needs` when not host + database) and its `openXxx`
-   (`query`, `columns`, `close`); the header comment. An optional driver: `DRIVERS` too.
-2. `utils/sourceOrigins.js` (both): `NO_HOST` / `NO_DATABASE` when it has no host or no database.
-3. `inputConnectors/sqlConnector.js`: the list of clients in the header comment.
-4. Optional driver: `setup/lib/drivers.js` and `setup/test/drivers.test.js`; the comment of the two `Dockerfile`s.
-5. Wizard: `setup/ui/fields.js`, `SQL_CLIENTS` (its label), `OPTIONAL_DRIVERS`, and the `when` of the fields it has or
-   lacks (host, ssl, database, user...).
-6. Docs: `docs/sql-connector.md` (list, table of clients, drivers), `docs/index.md`.
-7. Tests: a fake of its driver or API (`Source-Connector/test/sqlNewClients.test.js`, `sqlEnterprise.test.js`).
-8. Changelog.
+1. `Source-Connector/plugins/<id>/index.js`: its `sqlClients` (`open` -> `query`, `columns`, `close`; `placeholder`,
+   `page`, `quote`, `text`; `defaultPort`; `needs` when not host + database: the origin of its rows follows it;
+   `driver` and `optionalDriver: true` when its driver is not installed with the suite: the wizard's Install the
+   driver lists it by itself), with the helpers of `utils/sqlCommon.js`.
+2. `plugins/<id>/test/<id>.test.js`: a fake of its driver or API.
+3. Copy the folder to `Query-Engine/plugins/<id>`.
+4. Optional driver: the comment of the two `Dockerfile`s.
+5. Wizard (until its fields come from the plugins): `setup/ui/fields.js`, `SQL_CLIENTS` (its label),
+   `OPTIONAL_DRIVERS`, and the `when` of the fields it has or lacks (host, ssl, database, user...).
+6. Docs: `docs/sql-connector.md` (list, table of clients, drivers; its test fails without it), `docs/index.md`.
+7. Changelog.
 
 ### Add a table that is not SQL
 
@@ -170,8 +195,9 @@ Component in its folder, declared in `app.module.ts`, route in `app-routing.modu
 
 ### Remove a connector or a database
 
-The steps above backwards: every file of the checklist, its tests, its docs, its changelog line. Search its name in
-the whole repository (`grep -ri <name>`) before committing.
+A SQL database: delete `plugins/<id>` in `Source-Connector` and `Query-Engine`; then its label in the wizard
+(`setup/ui/fields.js`), its rows in `docs/sql-connector.md`, a changelog line. A connector: the steps of its checklist
+backwards, its tests, its docs. Search its name in the whole repository (`grep -ri <name>`) before committing.
 
 ## Tests
 

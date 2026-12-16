@@ -28,7 +28,9 @@ each part of the code does and which files a change of a given kind touches.
 - **Changelog** with every change: a line in `frontend/src/assets/changelog/it/<year>/W<nn>.md` and in `en/` (new
   week: `index.json` too), marked *(da committare)* / *(not committed)* until it is committed; then the mark goes and
   the commit is added to the list at the top of the week.
-- **Optional drivers** for databases few installations use: in `DRIVERS` of `utils/sqlClients.js`, installed by the
+- **Plugins**: every SQL database is a plugin, `plugins/<id>` in both backends (the interface: `utils/plugins.js`).
+  The core never names a plugin; a test of the core that uses one skips itself without it.
+- **Optional drivers** for databases few installations use: `optionalDriver: true` in the plugin, installed by the
   guided setup or by the `SQL_DRIVERS` build arg, not in `package.json`.
 
 ## Commits
