@@ -78,7 +78,8 @@ sqlConnectorConfig: { tables: [
 
 `client` `prometheus` and `loki` (`utils/tableSources.js`, their HTTP APIs, no driver): a `query` (PromQL / LogQL) and
 its `name`, no `table` and no `incrementalColumn`. Every poll reads the last `range` of time (up to now) and replaces
-what was stored for it: to keep a longer history, a longer `range` (and fewer polls).
+what was stored for it; with `incremental: true` the rows are added instead, only the new ones at each poll
+([below](#incremental-prometheus-and-loki)).
 
 | | `prometheus` | `loki` |
 |---|---|---|
@@ -86,6 +87,7 @@ what was stored for it: to keep a longer history, a longer `range` (and fewer po
 | `query` | PromQL, e.g. `rate(http_requests_total[5m])` | LogQL, e.g. `{app="api"} \|= "error"`; or a metric query (`count_over_time(...)`), read as Prometheus |
 | `range` | the stretch of time read, `30m`, `6h`, `7d` (default `1h`) | the same |
 | `step` | a point every…, default `range` / 1000 (at least 15 s: under the 11000 points of a series) | for the metric queries |
+| `lag` | the end of the time read is now minus `lag` (e.g. `2m`): data that comes late is not lost | the same |
 | `limit` | | log lines per request (default the `batchSize`; Loki allows 5000 by default, `max_entries_limit_per_query`): all the lines of the range are read, oldest first, one request after the other |
 | A row | a point: the labels of the series (`__name__` too), `timestamp` (a date), `value` (a number; `NaN`, `+Inf` as text) or `histogram` (native histograms) | a log line: the labels of its stream, `timestamp` (a date), `timestampNs` (the nanoseconds, text), `line`, `metadata` (structured metadata, when Loki sends it apart) |
 
@@ -95,10 +97,27 @@ Connection: `host` the server (port 9090 / 3100, `ssl: true` for https) or its w
 (ms). A label named as one of the columns of the row is kept as `label_<name>`. The source of the rows:
 `prometheus://host:port/query/<name>`.
 
+### Incremental (Prometheus and Loki)
+
+`incremental: true`: every poll reads from where the one before stopped up to now (minus `lag`) and adds the rows to
+those already stored, so the history grows (the source of the rows is the same: removing the table or changing its
+name starts again). The first poll reads the last `range`, or from `startValue` (a date: `"2026-01-01"`, as far back
+as the server keeps the data). The position is kept in the `incrementalstate` collection (`_id` the source,
+`seriesPosition`), saved after every request:
+
+- Prometheus: the points every `step` from the one after the last point asked (also when it had no data), so a point
+  is never read twice; at most 10000 points per series in a request, a long time in more requests;
+- Loki: the lines from the nanosecond after the end of the time read, a day per request (and `limit` lines at a time);
+  a metric query as Prometheus.
+
+A line (or a sample) that reaches the server after its time has been read is not read again: `lag` (e.g. `2m`, or more
+with Loki agents that send in batches) leaves the last minutes to the next poll.
+
 ```js
 sqlConnectorConfig: { tables: [
   { name: "API requests", client: "prometheus", connection: { host: "prometheus", port: 9090 }, query: "sum by (route) (rate(http_requests_total[5m]))", range: "24h", step: "5m" },
-  { name: "API errors", client: "loki", connection: { host: "loki", port: 3100, tenant: "team-a" }, query: '{app="api"} |= "error"', range: "6h" }
+  { name: "API errors", client: "loki", connection: { host: "loki", port: 3100, tenant: "team-a" }, query: '{app="api"} |= "error"', range: "6h" },
+  { name: "CPU history", client: "prometheus", connection: { host: "prometheus" }, query: "avg by (instance) (rate(node_cpu_seconds_total{mode!=\"idle\"}[5m]))", step: "5m", incremental: true, startValue: "2026-01-01", lag: "2m" }
 ] }
 ```
 
