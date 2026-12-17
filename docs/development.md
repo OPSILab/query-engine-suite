@@ -145,7 +145,9 @@ vitest (`*.spec.ts`).
 
 `server.js` (local server, only 127.0.0.1), `lib/configFile.js` (reads and writes `config.js` keeping comments and
 order), `lib/files.js` (the files of the installation), `lib/checks.js` (the Test buttons), `lib/drivers.js` (Install
-the driver), `lib/plugins.js` (the `wizard.js` of the plugins, served as `/plugins.js`), `ui/fields.js` (every step
+the driver), `lib/plugins.js` (the `wizard.js` of the plugins, served as `/plugins.js`), `lib/assistant.js` (the AI
+assistant: `POST /api/assistant`, the prompt without secrets, the two providers, the answer checked against the
+fields; the catalog of the fields is made by `ui/app.js`), `ui/fields.js` (every step
 and field: where it is written, `targets` / `write`; the editors of the entries, e.g. `SQL_ENTRY`, built with the
 plugins: their databases, flags and fields, their connectors), `ui/app.js` (the page), `ui/index.html`, `ui/style.css`.
 

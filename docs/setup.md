@@ -39,7 +39,7 @@ proxy. Close it with the button at the end, or by closing its window (Ctrl+C).
 | Data sources | the connectors on or off; for each one its entries with **Add**: the APIs (authentication, other headers such as `X-Scope-OrgID`, incremental, pages, `mapID`, Simple search), the tables of the SQL connector, MongoDB, Redis, Cassandra, Elasticsearch, Kafka; the MinIO file types (Parquet too). Advanced: the intervals and batches of each connector (`pollInterval` in minutes, `batchSize`, `fetchSize`, `retryInterval` in seconds, the Kafka `clientId`), `apiConnectorConfig.upsertRecords` | `sourceConnectors`, `apiConnectorConfig.apiUrls`, `sqlConnectorConfig.tables`…; a connector turned on is also declared in `collections` of the Query-Engine |
 | Search and security | the collections searched by default, the live sources of the Simple search (Cassandra, MongoDB and Kafka one by one), `managementSecret` and `hideFieldsSecret` (the same in both backends, **Generate**). Advanced: the APIs with a map (`mappedApis`), the limits of the Simple search, the query modes on (`queryOptions.simpleSearch` / `advancedSearch` / `SQLQuery` / `graphQLQuery`), the limits of the Query-Engine (`advancedSearchMaxResults`, `suggestionsMaxResults`, GraphQL, `mongoMaxTimeMS`, `advancedSearchPipeline`, `allowDiskUse`, `onTopLevelFields`), the GraphQL cache (`cache`) | `queryOptions`, `simpleSearchOptions`, `cache` |
 | Frontend | theme, text size, the [welcome page](frontend.html#welcome-page-of-a-new-installation) (its `setup.url`, advanced), the names of the collections (`collectionLabels`), the [ready searches](frontend.html) (`presetSearches`, one entry per button or group, and `presetSearchesLayout`), the page sizes, the [notices](frontend.html) (`notices`, as JSON); advanced: `statusLogSince` | `config.json` |
-| Operations | the plugins turned off (`plugins.disabled`: one checkbox per folder of the plugins, turned off ones too), the Status log (`statusLog` of the Source-Connector, the urls left out by the Query-Engine), the synchronization of the MinIO files (`syncInterval` in minutes, `doNotSyncAtStart`; advanced: `delays`, `parseCompatibilityMode`: the second try for the JSON files that are not valid). Advanced: `upsertRecords` of the Orion datapoints, `apiBackup`, the collections and tables of each connector (`collections`) | both `config.js` |
+| Operations | the [AI assistant](#the-ai-assistant) (`ai` of the Query-Engine: provider, address, model, key; **Test**), the plugins turned off (`plugins.disabled`: one checkbox per folder of the plugins, turned off ones too), the Status log (`statusLog` of the Source-Connector, the urls left out by the Query-Engine), the synchronization of the MinIO files (`syncInterval` in minutes, `doNotSyncAtStart`; advanced: `delays`, `parseCompatibilityMode`: the second try for the JSON files that are not valid). Advanced: `upsertRecords` of the Orion datapoints, `apiBackup`, the collections and tables of each connector (`collections`) | both `config.js` |
 | Summary and save | every change, by file (passwords masked); **Save** | |
 
 The three logins: **no login** (`enableAuthentication: false`, backends `disableAuth: true`); **required** (the
@@ -109,6 +109,32 @@ They use the drivers of the Source-Connector and of the Query-Engine when their 
 login and a query (MongoDB, PostgreSQL, the buckets of MinIO). Without them only the network is checked (the port
 answers). Keycloak: the realm, then the login of the service user; the Data Model Mapper and Orion: their url answers.
 The common errors are explained under the result (wrong port, unknown host, wrong password…).
+
+## The AI assistant
+
+Optional, off by default. The button **Assistant** at the top opens a panel: write what you need in words (e.g. *read
+the table public.orders of the Postgres on db.example.org, database shop, every hour*) and an LLM proposes the changes
+to the fields - a connector turned on, a new entry, a value - shown as *old → new*, each with a checkbox. **Apply**
+puts the ones chosen in the form, where they can be checked (the entries opened) and tested with the **Test**
+buttons; nothing is written until **Save**. The conversation stays in the page; **New conversation** starts again.
+
+The LLM is set in the step **Operations**, group *AI assistant* (the `ai` of the Query-Engine config):
+
+- `provider`: `openai` - any API compatible with OpenAI's chat completions: OpenAI, Azure OpenAI, Mistral, and local
+  models with Ollama, LM Studio or vLLM - or `anthropic`; empty: off.
+- `url`: the base of the API (empty: `https://api.openai.com/v1` / `https://api.anthropic.com`; Ollama on the computer:
+  `http://localhost:11434/v1`), `model`, `apiKey` (empty for a local model; computed in the file, e.g. with
+  `secrets.js`, it is read from there), `timeout` (ms, 60000).
+
+What reaches the LLM: the fields of the setup (name, type, options, help) and their values, with passwords, keys,
+tokens and the credentials written in addresses (`mongodb://user:password@...`) replaced by `***`. The answer is
+checked before it is shown: a change to an unknown field, to a password, with a hidden value or of the wrong type is
+dropped (the panel lists them under *Dropped*), and a new entry loses its secrets - the panel says which ones to type.
+Do not write passwords in the request. The request goes from the page to the local server of the setup, which calls
+the LLM (`setup/lib/assistant.js`): the key never leaves this computer except towards the provider.
+
+The description of the fields is long (about 15,000 tokens): a local model needs a context of at least 32K (Ollama:
+`OLLAMA_CONTEXT_LENGTH=32768`, or `num_ctx` in its Modelfile), else it sees only part of it.
 
 ## The drivers of Snowflake and BigQuery
 

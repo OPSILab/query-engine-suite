@@ -49,7 +49,8 @@ Things that are easy to get wrong and slow to rediscover.
   so it skips itself when the plugin is removed. The guided setup reads `plugins/<id>/wizard.js` (`SETUP_PLUGIN`,
   served as `/plugins.js`); the frontend reads `plugins` of `GET /api/config` (`inventory()`).
 - **Tests.** Source-Connector: `npm test` also runs `plugins/*/test`; the connector and database tests need the test
-  databases (`npm run test:db`) and skip or fail without them. Query-Engine: the MongoDB tests read
+  databases (`npm run test:db`) and skip or fail without them; each test file gets databases named after its path
+  (`test/helpers/db.js`, `nameOf`), so files with the same name in different plugins do not clash. Query-Engine: the MongoDB tests read
   `MONGO_TEST_URL`. Setup: the wizard model is built in a `vm` context (`setup/test/plugins.test.js`; compare its
   objects through JSON). Frontend: vitest without TestBed (components are created with fake services), templates are
   checked only by `npm run build`; every text in `assets/i18n/en.json` and `it.json`.
