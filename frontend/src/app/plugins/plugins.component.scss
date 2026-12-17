@@ -1,0 +1,42 @@
+.pl-filter {
+  margin-bottom: 14px;
+}
+
+.pl-description,
+.pl-gives {
+  display: block;
+  margin-top: 4px;
+  font-size: calc(12px * var(--ds-font-scale));
+  overflow-wrap: anywhere;
+}
+
+.pl-kind {
+  display: block;
+  white-space: nowrap;
+}
+
+.pl-notes {
+  max-width: 420px;
+}
+
+.pl-note {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: calc(12px * var(--ds-font-scale));
+}
+
+.pl-note--error {
+  color: var(--ds-danger, #c0392b);
+}
+
+.pl-id {
+  margin-left: 6px;
+}
+
+.pl-orphans,
+.pl-howto {
+  margin: 0;
+  padding-left: 18px;
+  font-size: calc(13px * var(--ds-font-scale));
+  line-height: 1.6;
+}

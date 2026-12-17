@@ -21,6 +21,7 @@ Development notes are in `frontend/local.md`.
 | Welcome | `/welcome` | a new installation (`setup.enabled`), once per browser | the guided setup, the login, or the suite (below) |
 | Status log | `/status-log` | everyone (credentials hidden from non-administrators) | [Status log](status-log.html) |
 | Configuration | `/configuration` | everyone | what can be seen of the Source-Connector configuration, read only (below) |
+| Plugins | `/plugins` | everyone | the plugins of the Source-Connector: their state, what they give, how much they are used, read only (below) |
 | Source connector | `/source-connector` | logged users | rebuild, [reset of the APIs](incremental-apis.html#reset) (incremental or not), [backups of the API data](source-connector.html#backups-of-the-api-data), [Orion queue](orion-notifications.html#the-queue) |
 | Cache | `/cache` | logged users | [versions, backups, deactivation](cache.html) |
 | Changelog | `/changelog` | everyone | the changes of the suite week by week, in Italian or in English (`src/assets/changelog`: one Markdown file per week and language, `index.json` the list of the weeks; below) |
@@ -49,9 +50,23 @@ user and password dropped from the urls and the values of the credential-like qu
 **Databases and streams**: the tables, sources, indices and topics of the other connectors (SQL, Cassandra, Redis,
 MongoDB, Elasticsearch, Kafka) - connector, name, source (host, port, database, table: never users, passwords or
 queries) and how it is read (incremental or whole, Redis stream or keys, format of the Kafka messages); "disabled" next
-to the ones of a connector turned off. With an older Source-Connector the page shows only MinIO, Orion and the APIs.
+to the ones of a connector turned off. The connectors of the plugins come from the Source-Connector (`plugins` of
+`GET /api/config`), with the names of their plugins: a new connector needs no change of the frontend. With an older
+Source-Connector the page shows only MinIO, Orion and the APIs.
 
 ![Configuration](assets/img/configuration.png)
+
+**Plugins.** One row per folder of `plugins/` of the Source-Connector ([plugins](development.html#plugins-pluginsid)):
+its name and folder, what it gives (databases of the SQL connector, tables that are not SQL, a connector, with their
+names), its state - *Loaded*, *Turned off* (`plugins.disabled`), *Not loaded* with the reason (another `apiVersion`, an
+error) -, how much it is used (the tables of the configuration of its databases; its connector on or off and its
+entries) and the optional drivers it misses. A filter narrows the list (name, folder, database). The card **Tables
+without a plugin** lists the tables of the SQL connector whose database no loaded plugin gives: they are not read. The
+page is read only: a plugin is turned off in the configuration or with the [guided setup](setup.html) and removed by
+deleting its folder, then the services are restarted. From `GET /api/config` (no code, nothing secret); an older
+Source-Connector does not list its plugins and the page says so.
+
+![Plugins](assets/img/plugins.png)
 
 **Links to a search.** `/?key=source&value=<url-encoded value>` opens the Advanced search with that filter filled in
 (repeat `key` / `value` for more filters). The search starts when the user presses *Apply query*.

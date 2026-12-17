@@ -421,16 +421,19 @@
             else updateNav()
         }
         if (field.type == "multi") {
-            const options = typeof field.options == "function" ? field.options(ui.values) : field.options
+            // options: values, or { value, label } (the label shown, translated)
+            const options = (typeof field.options == "function" ? field.options(ui.values) : field.options)
+                .map(option => option && typeof option == "object" ? option : { value: option, label: option })
+            const values = options.map(option => option.value)
             const current = ui.values[field.id] || []
             return el("div", { class: "field" }, el("div", { class: "title" }, el("strong", {}, tr(field.label))),
                 el("div", { class: "multi" }, options.map(option => el("label", { class: "check" },
-                    el("input", { type: "checkbox", checked: current.includes(option), onchange: e => {
+                    el("input", { type: "checkbox", checked: current.includes(option.value), onchange: e => {
                         const set = new Set(ui.values[field.id] || [])
-                        e.target.checked ? set.add(option) : set.delete(option)
-                        ui.values[field.id] = options.filter(o => set.has(o)).concat([...set].filter(o => !options.includes(o)))
+                        e.target.checked ? set.add(option.value) : set.delete(option.value)
+                        ui.values[field.id] = values.filter(o => set.has(o)).concat([...set].filter(o => !values.includes(o)))
                         render()
-                    } }), el("span", {}, option)))),
+                    } }), el("span", {}, tr(option.label))))),
                 field.help && el("div", { class: "help" }, tr(field.help)))
         }
         const control = input(field, ui.values[field.id], onChange)

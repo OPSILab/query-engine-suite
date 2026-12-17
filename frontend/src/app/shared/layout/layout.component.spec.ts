@@ -32,8 +32,8 @@ describe('LayoutComponent', () => {
       new LayoutComponent({ loggedIn$: of(loggedIn) } as any).items$.subscribe(items => links = items.map(i => i.link));
       return links;
     };
-    expect(shown(false)).toEqual(['/', '/status-log', '/configuration', '/changelog']);
-    expect(shown(true)).toEqual(['/', '/status-log', '/configuration', '/source-connector', '/cache', '/changelog']);
+    expect(shown(false)).toEqual(['/', '/status-log', '/configuration', '/plugins', '/changelog']);
+    expect(shown(true)).toEqual(['/', '/status-log', '/configuration', '/plugins', '/source-connector', '/cache', '/changelog']);
     expect(new LayoutComponent().activeOptions.queryParams).toBe('ignored');
   });
 });

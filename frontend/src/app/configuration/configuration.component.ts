@@ -1,15 +1,24 @@
 import { Component, OnInit, ChangeDetectionStrategy } from '@angular/core';
-import { CONNECTOR_KEYS, CONNECTOR_LISTS, ConnectorKey, ConnectorSource, PolledApi, PublicConfiguration, SourceConnectorService } from '../services/source-connector.service';
+import { ConnectorKey, ConnectorSource, PolledApi, PublicConfiguration, SourceConnectorService, connectorLists } from '../services/source-connector.service';
 import { SourceConnectorComponent } from '../source-connector/source-connector.component';
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+// the connectors of the core (i18n keys); those of the plugins: the name of their plugin (an older Source-Connector: below)
 const CONNECTOR_LABELS: Record<ConnectorKey, string> = {
   minio: 'MinIO', orion: 'Orion', api: 'External APIs', sql: 'SQL databases', cassandra: 'Cassandra', redis: 'Redis',
   mongodb: 'MongoDB', elasticsearch: 'Elasticsearch', kafka: 'Kafka',
 };
+const CORE = ['minio', 'orion', 'api', 'sql'];
+
+/** The label of a connector: the core ones translated, the others the name of their plugin. */
+export function connectorLabel(configuration: PublicConfiguration | null, key: ConnectorKey): string {
+  if (CORE.includes(key)) return CONNECTOR_LABELS[key];
+  const plugin = configuration?.plugins?.find(p => p.connector?.key === key);
+  return plugin ? plugin.name || plugin.id : CONNECTOR_LABELS[key] || key;
+}
 
 /** A row of the table of the databases and streams read by the connectors. */
 export interface ConnectorRow {
@@ -28,7 +37,8 @@ export interface ConnectorRow {
  * (GET /api/config, which shows nothing secret): the sources enabled (MinIO, Orion, APIs), how often the APIs are
  * polled, and every API polled - its url, whether it is paginated / batch, incremental or not and, if it is, its
  * start date and the longest window of one request (maxWindow); then the tables, sources, indices and topics of the
- * other connectors (SQL, Cassandra, Redis, MongoDB, Elasticsearch, Kafka) - never connections, credentials or queries.
+ * other connectors (SQL and those of the plugins: Cassandra, Redis, MongoDB, Elasticsearch, Kafka...) - never
+ * connections, credentials or queries. The plugins themselves: the Plugins page (/plugins).
  */
 @Component({
   selector: 'app-configuration',
@@ -43,20 +53,19 @@ export class ConfigurationComponent implements OnInit {
   error: string | null = null;
   loading = false;
 
-  /** The connectors the Source-Connector reports (an older one: MinIO, Orion, APIs). */
+  /** The connectors the Source-Connector reports, in its order (an older one: MinIO, Orion, APIs). */
   get sources(): { key: ConnectorKey; label: string }[] {
-    const sources = this.configuration?.sources;
-    return CONNECTOR_KEYS.filter(key => sources?.[key] !== undefined).map(key => ({ key, label: CONNECTOR_LABELS[key] }));
+    return Object.keys(this.configuration?.sources || {}).map(key => ({ key, label: connectorLabel(this.configuration, key) }));
   }
 
   /** The tables / sources / indices / topics of the connectors after the APIs, one row each. */
   static connectorRows(configuration: PublicConfiguration | null): ConnectorRow[] {
     if (!configuration) return [];
     const rows: ConnectorRow[] = [];
-    for (const [connector, list] of Object.entries(CONNECTOR_LISTS) as [keyof typeof CONNECTOR_LISTS, string][])
+    for (const { key: connector, list } of connectorLists(configuration))
       for (const entry of (configuration as any)[list] as ConnectorSource[] || [])
         rows.push({
-          connector, label: CONNECTOR_LABELS[connector], disabled: configuration.sources[connector] === false,
+          connector, label: connectorLabel(configuration, connector), disabled: configuration.sources[connector] === false,
           name: entry.name, source: entry.source, mode: ConfigurationComponent.mode(connector, entry),
         });
     return rows;
@@ -78,7 +87,7 @@ export class ConfigurationComponent implements OnInit {
   /** The card of the databases and streams: some configured, or one of those connectors enabled. */
   get showConnectors(): boolean {
     const sources = this.configuration?.sources;
-    return this.connectorRows.length > 0 || Object.keys(CONNECTOR_LISTS).some(key => sources?.[key as ConnectorKey]);
+    return this.connectorRows.length > 0 || connectorLists(this.configuration).some(({ key }) => sources?.[key]);
   }
 
   constructor(private api: SourceConnectorService) {

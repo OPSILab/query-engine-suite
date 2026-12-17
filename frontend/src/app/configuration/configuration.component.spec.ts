@@ -73,6 +73,32 @@ describe('ConfigurationComponent', () => {
     });
   });
 
+  it('a Source-Connector that lists its plugins: its connectors (a new one too) with the names of their plugins, the lists they report', async () => {
+    const plugin = (id: string, name: string, connector?: { key: string; publicKey?: string }, state = 'loaded') =>
+      ({ id, name, state, problems: [], sqlClients: [], tableClients: [], missingDrivers: [], ...(connector ? { connector } : {}) });
+    const http: any = { get: () => of({
+      sources: { minio: false, orion: false, api: false, sql: true, nats: true, kafka: false, other: true },
+      pollInterval: null, apis: [],
+      sqlTables: [{ name: 'orders', client: 'postgres', source: 'postgres://db/shop/orders', incremental: false }],
+      natsSubjects: [{ name: 'events', source: 'nats://n:4222/events' }],
+      kafkaTopics: [{ name: 'old', source: 'kafka://k/old' }],
+      plugins: [plugin('kafka', 'Kafka', { key: 'kafka', publicKey: 'kafkaTopics' }, 'disabled'), plugin('nats', 'NATS', { key: 'nats', publicKey: 'natsSubjects' }), { name: 'no id' }],
+    }) };
+    const config: any = { getSettings: () => 'http://sc' };
+    const configuration = await new SourceConnectorService(http, config).getConfiguration();
+    // kafka is turned off: neither its connector nor its list; other: unknown
+    expect(configuration.sources).toEqual({ minio: false, orion: false, api: false, sql: true, nats: true });
+    expect((configuration as any).kafkaTopics).toBeUndefined();
+    expect(configuration.plugins!.map(p => p.id)).toEqual(['kafka', 'nats']);
+    const component = new ConfigurationComponent({ baseUrl: 'http://sc', getConfiguration: async () => configuration } as any);
+    await component.load();
+    expect(component.sources).toEqual([
+      { key: 'minio', label: 'MinIO' }, { key: 'orion', label: 'Orion' }, { key: 'api', label: 'External APIs' },
+      { key: 'sql', label: 'SQL databases' }, { key: 'nats', label: 'NATS' },
+    ]);
+    expect(component.connectorRows.map(r => [r.connector, r.label, r.name])).toEqual([['sql', 'SQL databases', 'orders'], ['nats', 'NATS', 'events']]);
+  });
+
   it('durations and kinds', () => {
     expect([DAY, 30 * DAY, 6 * 3600 * 1000, 15 * 60 * 1000, 1500, 0, null].map(ms => ConfigurationComponent.duration(ms)))
       .toEqual([

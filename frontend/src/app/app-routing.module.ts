@@ -13,6 +13,7 @@ import { CacheComponent } from './cache/cache.component';
 import { ConfigurationComponent } from './configuration/configuration.component';
 import { WelcomeComponent, WelcomeGuard } from './welcome/welcome.component';
 import { ChangelogComponent } from './changelog/changelog.component';
+import { PluginsComponent } from './plugins/plugins.component';
 
 export const routes: Routes = [
   // before '' (an empty path is tried for every url: its WelcomeGuard would send /welcome to itself)
@@ -34,6 +35,11 @@ export const routes: Routes = [
   {
     path: 'configuration',
     component: ConfigurationComponent,
+  },
+  // The plugins of the Source-Connector (GET /api/config, nothing secret): no AuthGuard, like the configuration
+  {
+    path: 'plugins',
+    component: PluginsComponent,
   },
   // Logged users only (hidden from the menu otherwise): the management of the Source-Connector and of the cache
   {

@@ -196,7 +196,7 @@ pseudonymisation: the data stay personal data as long as the key exists.
 |---|---|
 | `POST /api/orion/subscribe/:mapID`, `POST /api/orion/subscribe` | Orion notification (queued); **open**, no token |
 | `GET /api/queue` | the Orion notifications waiting or being processed |
-| `GET /api/config` | what can be shown of the configuration (connectors enabled, poll interval, APIs: url, paginated / batch, incremental, start date, maxWindow; the tables / sources / indices / topics of the other connectors: name, source, incremental, Redis stream, Kafka format); **open**, nothing secret. Shown by the frontend page `/configuration` |
+| `GET /api/config` | what can be shown of the configuration (connectors enabled, poll interval, APIs: url, paginated / batch, incremental, start date, maxWindow; the tables / sources / indices / topics of the other connectors: name, source, incremental, Redis stream, Kafka format; the plugins: state - loaded, turned off, not loaded and why -, what they give, missing optional drivers); **open**, nothing secret. Shown by the frontend pages `/configuration` and `/plugins` |
 | `PUT /api/query` | synchronise MinIO and check the Orion entities now |
 | `POST /api/rebuild`, `GET /api/rebuild` | rebuild keys / values / entries or PostgreSQL; progress |
 | `POST /api/incremental/reset`, `GET /api/incremental/reset` | reset APIs (incremental or not); progress |

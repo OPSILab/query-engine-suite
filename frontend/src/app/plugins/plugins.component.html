@@ -1,0 +1,138 @@
+<app-layout>
+<ng-container ngProjectAs="[topbar]">
+  <app-theme-picker></app-theme-picker>
+  <app-auth-link></app-auth-link>
+</ng-container>
+
+<div class="ds-page">
+  <section class="ap-panel">
+    <h1 class="ap-title">{{ 'Plugins' | translate }}</h1>
+    <p class="ap-subtitle">{{ 'Plugins info' | translate }}</p>
+    @if (!configured) {
+    <p class="ap-notice ap-notice--warn" role="note">{{ 'Source connector not configured' | translate }}</p>
+    }
+  </section>
+
+  @if (configured) {
+  @if (error) {
+  <section class="ap-card">
+    <p class="ap-message ap-message--error" role="alert">{{ error }}</p>
+    <button type="button" class="ds-ghost-button" (click)="load()">{{ 'Refresh' | translate }}</button>
+  </section>
+  } @else if (configuration && !reported) {
+  <section class="ap-card">
+    <p class="ap-message">{{ 'Plugins not reported' | translate }}</p>
+  </section>
+  } @else if (configuration) {
+  <!-- the plugins, one per folder of plugins/ -->
+  <section class="ap-card">
+    <h2 class="ap-card__title">{{ 'Installed plugins' | translate }}
+      <span class="ap-badge ap-badge--ok">{{ 'Plugins loaded count' | translate: { count: counts.loaded } }}</span>
+      @if (counts.disabled) {
+      <span class="ap-badge ap-badge--muted">{{ 'Plugins disabled count' | translate: { count: counts.disabled } }}</span>
+      }
+      @if (counts.error) {
+      <span class="ap-badge ap-badge--error">{{ 'Plugins not loaded count' | translate: { count: counts.error } }}</span>
+      }
+    </h2>
+    <p class="ap-card__info">{{ 'Installed plugins info' | translate }}</p>
+    <div class="ap-row pl-filter">
+      <label class="ap-field">
+        <span class="ds-field-label">{{ 'Filter' | translate }}</span>
+        <input class="ds-input" type="search" name="filter" [(ngModel)]="filter" [placeholder]="'Plugin filter placeholder' | translate" />
+      </label>
+    </div>
+    @if (!rows.length) {
+    <p class="ap-message">{{ 'No plugins' | translate }}</p>
+    } @else {
+    <div class="ap-table-wrap">
+      <table class="ap-table">
+        <thead>
+          <tr>
+            <th scope="col">{{ 'Plugin' | translate }}</th>
+            <th scope="col">{{ 'Gives' | translate }}</th>
+            <th scope="col">{{ 'State' | translate }}</th>
+            <th scope="col">{{ 'Use' | translate }}</th>
+            <th scope="col">{{ 'Notes' | translate }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows; track row.id) {
+          <tr>
+            <td>
+              <strong>{{ row.name }}</strong>
+              @if (row.name !== row.id) {
+              <span class="pl-id ds-mono ap-muted">{{ row.id }}</span>
+              }
+              @if (row.description) {
+              <span class="pl-description ap-muted">{{ row.description }}</span>
+              }
+            </td>
+            <td>
+              @for (kind of row.kinds; track kind) {
+              <span class="pl-kind">{{ kind | translate }}</span>
+              }
+              @if (row.gives.length) {
+              <span class="pl-gives ds-mono ap-muted">{{ row.gives.join(', ') }}</span>
+              }
+            </td>
+            <td class="ap-nowrap">
+              <span class="ap-badge" [class.ap-badge--ok]="row.state === 'loaded'" [class.ap-badge--muted]="row.state === 'disabled'"
+                [class.ap-badge--error]="row.state === 'error'">{{ stateLabel(row.state) | translate }}</span>
+            </td>
+            <td class="ap-nowrap">
+              @if (row.use; as use) {
+              {{ use.key | translate: use.params }}
+              } @else {
+              —
+              }
+            </td>
+            <td class="pl-notes">
+              @for (problem of row.problems; track $index) {
+              <span class="pl-note pl-note--error">{{ problem }}</span>
+              }
+              @if (row.missingDrivers.length) {
+              <span class="pl-note" [title]="'Driver not installed info' | translate">{{ 'Driver not installed' | translate: { drivers: row.missingDrivers.join(', ') } }}</span>
+              }
+              @if (!row.problems.length && !row.missingDrivers.length) {
+              —
+              }
+            </td>
+          </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    }
+  </section>
+
+  <!-- tables of the SQL connector not read: their database has no plugin -->
+  @if (orphanTables.length) {
+  <section class="ap-card">
+    <h2 class="ap-card__title">{{ 'Tables without plugin' | translate }}
+      <span class="ap-badge ap-badge--error">{{ orphanTables.length }}</span>
+    </h2>
+    <p class="ap-card__info">{{ 'Tables without plugin info' | translate }}</p>
+    <ul class="pl-orphans">
+      @for (table of orphanTables; track $index) {
+      <li>{{ table.name || '—' }}<span class="pl-id ds-mono ap-muted">{{ table.client || '?' }}</span></li>
+      }
+    </ul>
+  </section>
+  }
+
+  <!-- how to turn a plugin off, remove it, add one -->
+  <section class="ap-card">
+    <h2 class="ap-card__title">{{ 'Managing plugins' | translate }}</h2>
+    <ul class="pl-howto">
+      <li>{{ 'Plugin how to disable' | translate }}</li>
+      <li>{{ 'Plugin how to remove' | translate }}</li>
+      <li>{{ 'Plugin how to add' | translate }}</li>
+    </ul>
+  </section>
+  } @else if (loading) {
+  <section class="ap-card"><p class="ap-message">{{ 'Loading' | translate }}</p></section>
+  }
+  }
+</div>
+</app-layout>

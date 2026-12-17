@@ -21,13 +21,28 @@ function pluginIds(root) {
     }
 }
 
-// The script: the prelude, then the wizard.js of each plugin that has one
+// Every plugin folder, turned off ones too, with its name (for the field of the plugins turned off): [{ id, name }]
+function allPlugins(root) {
+    const folder = path.join(root, "Source-Connector", "plugins")
+    const ids = fs.existsSync(folder) ? fs.readdirSync(folder, { withFileTypes: true }).filter(e => e.isDirectory() && fs.existsSync(path.join(folder, e.name, "index.js"))).map(e => e.name).sort() : []
+    return ids.map(id => {
+        try {
+            const name = require(path.join(folder, id)).name
+            return { id, name: typeof name == "string" ? name : id }
+        }
+        catch {
+            return { id, name: id }
+        }
+    })
+}
+
+// The script: the prelude with every plugin folder (SETUP_PLUGIN_LIST), then the wizard.js of each plugin loaded that has one
 function wizardScript(root) {
     const folder = path.join(root, "Source-Connector", "plugins")
     const parts = pluginIds(root)
         .filter(id => fs.existsSync(path.join(folder, id, "wizard.js")))
         .map(id => `\n// ---- plugins/${id}/wizard.js\n` + fs.readFileSync(path.join(folder, id, "wizard.js"), "utf8"))
-    return PRELUDE + parts.join("")
+    return PRELUDE + `window.SETUP_PLUGIN_LIST = ${JSON.stringify(allPlugins(root))}\n` + parts.join("")
 }
 
-module.exports = { wizardScript, pluginIds }
+module.exports = { wizardScript, pluginIds, allPlugins }

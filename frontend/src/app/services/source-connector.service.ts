@@ -117,9 +117,13 @@ export interface PolledApi {
   maxWindowIgnored?: boolean;
 }
 
-/** The connectors of GET /api/config (an older Source-Connector: only minio, orion, api). */
+/**
+ * The connectors of a Source-Connector that does not list its plugins (an older one: only minio, orion, api); a newer
+ * one reports its own: those of the core and those of its plugins (PublicConfiguration.plugins).
+ */
 export const CONNECTOR_KEYS = ['minio', 'orion', 'api', 'sql', 'cassandra', 'redis', 'mongodb', 'elasticsearch', 'kafka'] as const;
-export type ConnectorKey = typeof CONNECTOR_KEYS[number];
+/** minio, orion, api, sql (the core) or the key of the connector of a plugin */
+export type ConnectorKey = string;
 
 /** A table / source / index / topic read by a connector, as GET /api/config shows it (never credentials or queries). */
 export interface ConnectorSource {
@@ -136,20 +140,84 @@ export interface ConnectorSource {
   format?: string;
 }
 
-/** The lists of GET /api/config, one per connector after the APIs. */
+/** The lists of GET /api/config, one per connector after the APIs, of a Source-Connector that does not list its plugins. */
 export const CONNECTOR_LISTS = {
   sql: 'sqlTables', cassandra: 'cassandraTables', redis: 'redisSources', mongodb: 'mongodbSources',
   elasticsearch: 'elasticsearchIndices', kafka: 'kafkaTopics',
 } as const;
 type ConnectorListKey = typeof CONNECTOR_LISTS[keyof typeof CONNECTOR_LISTS];
 
+/** A plugin of the Source-Connector (plugins/<id>), as GET /api/config shows it: no code, no configuration. */
+export interface PluginInfo {
+  /** the name of its folder */
+  id: string;
+  /** loaded; disabled: in config.plugins.disabled; error: not loaded (problems says why) */
+  state: 'loaded' | 'disabled' | 'error';
+  problems: string[];
+  name?: string;
+  description?: string;
+  apiVersion?: unknown;
+  /** the kinds of database of the SQL connector it gives */
+  sqlClients: string[];
+  /** the tables that are not SQL it gives (Google Sheets, Delta Lake, Prometheus...) */
+  tableClients: string[];
+  /** the connector it gives, and the list of GET /api/config with its entries */
+  connector?: { key: string; publicKey?: string };
+  /** optional drivers its databases need, not installed */
+  missingDrivers: string[];
+}
+
 /** GET /api/config: what anyone may see of the configuration of the Source-Connector. */
 export interface PublicConfiguration extends Partial<Record<ConnectorListKey, ConnectorSource[]>> {
   /** only the connectors the Source-Connector knows (an older one: minio, orion, api) */
-  sources: Partial<Record<ConnectorKey, boolean>> & { minio: boolean; orion: boolean; api: boolean };
+  sources: Record<ConnectorKey, boolean> & { minio: boolean; orion: boolean; api: boolean };
   /** ms */
   pollInterval: number | null;
   apis: PolledApi[];
+  /** its plugins; undefined: an older Source-Connector, which does not list them */
+  plugins?: PluginInfo[];
+}
+
+/** A connector that has entries after the APIs (sql and those of the plugins) and the list of GET /api/config with them. */
+export interface ConnectorList {
+  key: ConnectorKey;
+  list: string;
+  /** the name of its plugin */
+  label?: string;
+}
+
+/** The connectors with a list of entries: sql and the connectors of the plugins loaded (an older Source-Connector: CONNECTOR_LISTS). */
+export function connectorLists(configuration: Pick<PublicConfiguration, 'plugins'> | null | undefined): ConnectorList[] {
+  if (!configuration?.plugins)
+    return Object.entries(CONNECTOR_LISTS).map(([key, list]) => ({ key, list }));
+  return [
+    { key: 'sql', list: 'sqlTables' },
+    ...configuration.plugins
+      .filter(plugin => plugin.state === 'loaded' && plugin.connector?.key && plugin.connector.publicKey)
+      .map(plugin => ({ key: plugin.connector!.key, list: plugin.connector!.publicKey!, label: plugin.name || plugin.id })),
+  ];
+}
+
+const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter(item => typeof item === 'string') : [];
+
+/** A plugin of the answer, checked (an entry without an id: dropped). */
+function pluginOf(value: any): PluginInfo | null {
+  if (!value || typeof value !== 'object' || typeof value.id !== 'string') return null;
+  const connector = value.connector && typeof value.connector.key === 'string'
+    ? { key: value.connector.key, ...(typeof value.connector.publicKey === 'string' ? { publicKey: value.connector.publicKey } : {}) }
+    : undefined;
+  return {
+    id: value.id,
+    state: ['loaded', 'disabled', 'error'].includes(value.state) ? value.state : 'error',
+    problems: strings(value.problems),
+    ...(typeof value.name === 'string' ? { name: value.name } : {}),
+    ...(typeof value.description === 'string' ? { description: value.description } : {}),
+    ...(value.apiVersion !== undefined ? { apiVersion: value.apiVersion } : {}),
+    sqlClients: strings(value.sqlClients),
+    tableClients: strings(value.tableClients),
+    ...(connector ? { connector } : {}),
+    missingDrivers: strings(value.missingDrivers),
+  };
 }
 
 /**
@@ -175,18 +243,26 @@ export class SourceConnectorService {
   /** What anyone may see of the configuration (no authentication needed). */
   getConfiguration(): Promise<PublicConfiguration> {
     return firstValueFrom(this.http.get<Partial<PublicConfiguration>>(this.url('/config'))).then(res => {
+      const plugins = Array.isArray(res?.plugins) ? res!.plugins!.map(pluginOf).filter((plugin): plugin is PluginInfo => !!plugin) : undefined;
+      // the connectors it knows: those of the core and of its plugins loaded (an older one: CONNECTOR_KEYS), in its order
+      const known: string[] = plugins
+        ? ['minio', 'orion', 'api', 'sql', ...plugins.filter(plugin => plugin.state === 'loaded' && plugin.connector).map(plugin => plugin.connector!.key)]
+        : [...CONNECTOR_KEYS];
       const sources: PublicConfiguration['sources'] = { minio: !!res?.sources?.minio, orion: !!res?.sources?.orion, api: !!res?.sources?.api };
-      for (const key of CONNECTOR_KEYS)
-        if (res?.sources && key in res.sources)
-          sources[key] = !!res.sources[key];
+      for (const key of Object.keys(res?.sources && typeof res.sources === 'object' ? res.sources : {}))
+        if (known.includes(key))
+          sources[key] = !!res!.sources![key];
       const configuration: PublicConfiguration = {
         sources,
         pollInterval: typeof res?.pollInterval === 'number' ? res.pollInterval : null,
         apis: Array.isArray(res?.apis) ? res!.apis! : [],
+        ...(plugins ? { plugins } : {}),
       };
-      for (const list of Object.values(CONNECTOR_LISTS))
-        if (Array.isArray(res?.[list]))
-          configuration[list] = res![list]!.filter(entry => entry && typeof entry === 'object');
+      for (const { list } of connectorLists(configuration)) {
+        const entries = (res as any)?.[list];
+        if (Array.isArray(entries))
+          (configuration as any)[list] = entries.filter((entry: unknown) => entry && typeof entry === 'object');
+      }
       return configuration;
     });
   }

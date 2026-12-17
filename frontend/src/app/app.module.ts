@@ -42,6 +42,7 @@ import { CacheComponent } from './cache/cache.component';
 import { ConfigurationComponent } from './configuration/configuration.component';
 import { WelcomeComponent } from './welcome/welcome.component';
 import { ChangelogComponent } from './changelog/changelog.component';
+import { PluginsComponent } from './plugins/plugins.component';
 import { ApiBackupsComponent } from './source-connector/api-backups/api-backups.component';
 
 export function translateLoaderFactory(http: HttpClient) {
@@ -75,6 +76,7 @@ export function translateLoaderFactory(http: HttpClient) {
     ApiBackupsComponent,
     WelcomeComponent,
     ChangelogComponent,
+    PluginsComponent,
   ],
   imports: [
     BrowserModule,
