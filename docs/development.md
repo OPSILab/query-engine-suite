@@ -17,7 +17,7 @@ Source-Connector fails when a file of the backends is not named here.
 |---|---|
 | `Source-Connector/` | Node.js service that reads the sources (MinIO, Orion, external APIs, other databases) and stores what it reads in MongoDB (one collection per connector) and, optionally, PostgreSQL |
 | `Query-Engine/` | Node.js service that answers the searches of the frontend (Simple search, Advanced search, SQL, GraphQL) on what the Source-Connector stored, and reads some sources live (Simple search) |
-| `frontend/` | Angular app (data-space-standalone): the searches, the status log, the configuration seen read only, the administration pages, the changelog |
+| `frontend/` | Angular app (data-space-standalone): the searches, the status log, the configuration and the plugins seen read only, the administration pages, the changelog |
 | `setup/` | the guided setup (`setup.cmd` / `setup.sh`): a small local server and a page that write the configuration files of the three |
 | `docs/` | this site (Jekyll): one page per topic, index in `docs/_data/navigation.yml` |
 
@@ -57,7 +57,7 @@ and the connectors that are on in `sourceConnectors` of `config.js` (each one is
 | `parquetFiles.js` | Parquet files as rows (hyparquet) - shared |
 | `httpClient.js` | the HTTP client of both services (in place of axios) - shared |
 | `dataMapper.js`, `dmmEndpoints.js` | the Data Model Mapper and the addresses of its APIs (`dmmBaseUrl`) - shared |
-| `publicConfig.js` | `GET /api/config`: what anyone may see of the configuration (the Configuration page of the frontend) |
+| `publicConfig.js` | `GET /api/config`: what anyone may see of the configuration and the plugins (the Configuration and Plugins pages of the frontend) |
 | `incrementalState.js`, `resetIncremental.js` | the windows of the incremental APIs, their reset |
 | `snapshotRecords.js`, `pollStatus.js`, `apiBackups.js`, `hideFields.js` | non incremental API polls, the status of paginated polls, backups of the API data, pseudonyms of fields |
 | `datapoints.js`, `datapointRules.js`, `distributionCheck.js`, `idraCatalog.js`, `requestQueue.js` | the Orion path: datapoints, their indexing rules, when a distribution is mapped again, Idra, notifications one at a time |
@@ -115,7 +115,10 @@ module.exports = {
 }
 ```
 
-- **Turn one off**: `plugins.disabled: ["hana"]` in the `config.js` of both backends (restart).
+- **Turn one off**: `plugins.disabled: ["hana"]` in the `config.js` of both backends, or the guided setup (step
+  Operations, *Plugins turned off*); restart. The Plugins page of the frontend (`/plugins`, from `GET /api/config`,
+  `inventory()` of `utils/plugins.js`) shows every folder: loaded, turned off or not loaded and why, what it gives,
+  how much it is used, the optional drivers it misses.
 - **Remove one**: delete `plugins/<id>` in both services and commit. The core tests that use its databases skip
   themselves (`test/helpers/plugins.js`, `needs("mysql")`); the core needs `postgres` for its own tests.
 - **A capability for some plugins only**: an optional key of the interface (the core uses it where a plugin has it);
@@ -129,7 +132,7 @@ module.exports = {
 | Folder | What it is |
 |---|---|
 | `home/`, `data-space/query-engine/` | the search page (Simple / Advanced / SQL / GraphQL) and its service |
-| `status-log/`, `configuration/`, `source-connector/`, `cache/` | Status log, Configuration (read only, `GET /api/config`), administration of the Source-Connector, of the cache |
+| `status-log/`, `configuration/`, `plugins/`, `source-connector/`, `cache/` | Status log, Configuration and Plugins (read only, `GET /api/config`; the connectors of the plugins: `connectorLists()` of `services/source-connector.service.ts`), administration of the Source-Connector, of the cache |
 | `changelog/` | the Changelog page (`assets/changelog/`, Markdown per week, Italian and English) |
 | `welcome/` | the welcome page of a new installation |
 | `auth/`, `services/` | Keycloak login, the services that call the backends, `config.service.ts` (`assets/config.json`, template `config.template.json`) |
@@ -182,10 +185,8 @@ helpers of `utils/tableSources.js`): `CLIENTS` marks it `rows: true`; `checkTabl
 3. `config.template.js` of both: its flag (off) and its config, commented.
 4. `plugins/<id>/wizard.js`: its `connector` (checkbox label, editor of its entries, `tuning`, the checkbox of its
    Simple search when off by default, its `limits`).
-5. Frontend (until it reads the plugins): `configuration/configuration.component.ts` (`CONNECTOR_LABELS`) and
-   `services/source-connector.service.ts` (`CONNECTOR_KEYS`).
-6. `package.json` of both when its driver is always installed; else an optional driver.
-7. Docs: a page (and `docs/_data/navigation.yml`), `source-connector.md`, `configuration.md`, `index.md`; changelog.
+5. `package.json` of both when its driver is always installed; else an optional driver.
+6. Docs: a page (and `docs/_data/navigation.yml`), `source-connector.md`, `configuration.md`, `index.md`; changelog.
 
 ### Add a configuration key
 

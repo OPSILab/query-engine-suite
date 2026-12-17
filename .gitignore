@@ -19,3 +19,4 @@ common/secrets.js
 *.bak-*
 setup/backups/
 *.setup-check-*.js
+sync.ffs_db

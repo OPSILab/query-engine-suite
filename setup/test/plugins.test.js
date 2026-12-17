@@ -55,3 +55,21 @@ test("no plugins: the wizard still builds", () => {
     assert.deepEqual(plain(m.sqlEntry.find(f => f.id == "client").options), [])
     fs.rmSync(root, { recursive: true, force: true })
 })
+
+test("the plugins turned off: every folder of the plugins, turned off ones too, with its name, written in both configurations", () => {
+    const m = model(ROOT)
+    const field = m.fields.find(f => f.id == "pluginsDisabled")
+    assert.equal(field.type, "multi")
+    assert.deepEqual(plain(field.targets), [["sc", "plugins", "disabled"], ["qe", "plugins", "disabled"]])
+    const folders = fs.readdirSync(path.join(ROOT, "Source-Connector", "plugins")).sort()
+    assert.deepEqual(plain(field.options.map(o => o.value)), folders)
+    assert.equal(field.options.find(o => o.value == "hana").label.en, "SAP HANA")
+    // a plugin that cannot be required: its folder name
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "qes-wizard-"))
+    for (const [id, source] of [["good", `module.exports = { name: "Good one" }`], ["broken", `throw new Error("no")`], ["empty", null]]) {
+        fs.mkdirSync(path.join(root, "Source-Connector", "plugins", id), { recursive: true })
+        if (source) fs.writeFileSync(path.join(root, "Source-Connector", "plugins", id, "index.js"), source)
+    }
+    assert.deepEqual(plugins.allPlugins(root), [{ id: "broken", name: "broken" }, { id: "good", name: "Good one" }])
+    fs.rmSync(root, { recursive: true, force: true })
+})

@@ -34,6 +34,30 @@ each part of the code does and which files a change of a given kind touches.
 - **Optional drivers** for databases few installations use: `optionalDriver: true` in the plugin, installed by the
   guided setup or by the `SQL_DRIVERS` build arg, not in `package.json`.
 
+## Working notes
+
+Things that are easy to get wrong and slow to rediscover.
+
+- **Line endings.** Many files are CRLF (e.g. `Source-Connector/index.js`, `Query-Engine/api/services/service.js`,
+  the Dockerfiles, several frontend components and templates). Check with `file <path>` before editing; a script
+  that rewrites a file must keep them (Python: `open(path, newline="")`).
+- **Shared code.** `utils/plugins.js`, `sqlClients.js`, `sqlCommon.js`, `tableSources.js`, `sourceOrigins.js` and the
+  others listed in `Query-Engine/test/sharedFiles.test.js`, and the whole `plugins/` folder, are the same in both
+  backends: edit the Source-Connector copy, copy it to the Query-Engine, run that test.
+- **Plugins.** Their `index.js` requires `client.js` / `connector.js` / `search.js` lazily, so a plugin costs nothing
+  until it is used. A core test that needs a plugin uses `needs("<id>")` (`Source-Connector/test/helpers/plugins.js`)
+  so it skips itself when the plugin is removed. The guided setup reads `plugins/<id>/wizard.js` (`SETUP_PLUGIN`,
+  served as `/plugins.js`); the frontend reads `plugins` of `GET /api/config` (`inventory()`).
+- **Tests.** Source-Connector: `npm test` also runs `plugins/*/test`; the connector and database tests need the test
+  databases (`npm run test:db`) and skip or fail without them. Query-Engine: the MongoDB tests read
+  `MONGO_TEST_URL`. Setup: the wizard model is built in a `vm` context (`setup/test/plugins.test.js`; compare its
+  objects through JSON). Frontend: vitest without TestBed (components are created with fake services), templates are
+  checked only by `npm run build`; every text in `assets/i18n/en.json` and `it.json`.
+- **Optional drivers** (`optionalDriver: true`) are not in `package.json`: a test that needs one skips itself or uses
+  `setDriver` of `utils/sqlCommon.js` with a fake.
+- **Changelog marks.** A line added before its commit ends with *(da committare)* / *(not committed)*; after the commit
+  the marks go and the commit hash is added to the list at the top of the week.
+
 ## Commits
 
 One topic per commit when possible; a message that says what changed and why (first line short, then the details).
