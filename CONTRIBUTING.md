@@ -53,6 +53,8 @@ Things that are easy to get wrong and slow to rediscover.
   `MONGO_TEST_URL`. Setup: the wizard model is built in a `vm` context (`setup/test/plugins.test.js`; compare its
   objects through JSON). Frontend: vitest without TestBed (components are created with fake services), templates are
   checked only by `npm run build`; every text in `assets/i18n/en.json` and `it.json`.
+- **Tests named by path in the CI.** `.github/workflows/tests-heavy.yml` (the nightly run against real
+  Elasticsearch, Kafka, Cassandra) lists its test files: moving or renaming one of them means updating it there too.
 - **Optional drivers** (`optionalDriver: true`) are not in `package.json`: a test that needs one skips itself or uses
   `setDriver` of `utils/sqlCommon.js` with a fake.
 - **Changelog marks.** A line added before its commit ends with *(da committare)* / *(not committed)*; after the commit
