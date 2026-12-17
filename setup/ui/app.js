@@ -34,7 +34,14 @@
             search: "Cerca un'impostazione (Ctrl+K)", searchTitle: "Impostazioni trovate", searchNone: "Nessuna impostazione trovata.",
             searchHidden: "Trovate anche queste, non attive ora perché dipendono da un'altra impostazione (es. un connettore spento):",
             searchHint: "Cerca in tutti i passi, opzioni avanzate comprese, per nome, descrizione o chiave dei file (es. mapID, statusLog, presetSearches).",
-            goToStep: "Vai al passo", advancedBadge: "avanzata", clearSearch: "Chiudi la ricerca", removedKey: "rimossa dal file"
+            goToStep: "Vai al passo", advancedBadge: "avanzata", clearSearch: "Chiudi la ricerca", removedKey: "rimossa dal file",
+            assistant: "Assistente", assistantTitle: "Assistente AI", assistantClose: "Chiudi l'assistente",
+            assistantOff: "L'assistente è spento: scegli il provider e il modello dell'LLM (e la chiave, se serve) nel passo Funzionamento, gruppo Assistente AI.",
+            assistantSetUp: "Configura l'assistente", assistantPlaceholder: "Cosa ti serve? Es. leggi la tabella public.orders del Postgres su db.example.org, database shop, ogni ora",
+            assistantSend: "Invia", assistantThinking: "Sto pensando…", assistantPrivacy: "All'LLM vanno i campi della configurazione e i loro valori, senza password, chiavi, token e credenziali negli indirizzi. Non scrivere password nella richiesta: le inserisci tu nei campi.",
+            assistantChanges: "Modifiche proposte", assistantApply: "Applica le modifiche scelte", assistantApplied: "Applicate: controllale nei passi e usa i pulsanti Prova. Niente viene scritto finché non salvi.",
+            assistantNone: "Nessuna modifica proposta.", assistantDropped: "Scartate", assistantNewEntry: "nuova voce", assistantEntry: "voce",
+            assistantWithout: "senza {keys}: scrivile tu nel campo", assistantClear: "Nuova conversazione", assistantError: "L'assistente non ha risposto", yes: "sì", no: "no"
         },
         en: {
             subtitle: "Guided setup", next: "Next", back: "Back", test: "Test", testing: "Testing…",
@@ -65,7 +72,14 @@
             search: "Search a setting (Ctrl+K)", searchTitle: "Settings found", searchNone: "No setting found.",
             searchHidden: "These were found too, not active now because they depend on another setting (e.g. a connector off):",
             searchHint: "Searches every step, advanced options included, by name, description or key of the files (e.g. mapID, statusLog, presetSearches).",
-            goToStep: "Go to the step", advancedBadge: "advanced", clearSearch: "Close the search", removedKey: "removed from the file"
+            goToStep: "Go to the step", advancedBadge: "advanced", clearSearch: "Close the search", removedKey: "removed from the file",
+            assistant: "Assistant", assistantTitle: "AI assistant", assistantClose: "Close the assistant",
+            assistantOff: "The assistant is off: choose the provider and the model of the LLM (and the key, if needed) in the Operations step, group AI assistant.",
+            assistantSetUp: "Set up the assistant", assistantPlaceholder: "What do you need? E.g. read the table public.orders of the Postgres on db.example.org, database shop, every hour",
+            assistantSend: "Send", assistantThinking: "Thinking…", assistantPrivacy: "The LLM gets the fields of the configuration and their values, without passwords, keys, tokens and credentials in addresses. Do not write passwords in the request: you type them in the fields.",
+            assistantChanges: "Changes proposed", assistantApply: "Apply the changes chosen", assistantApplied: "Applied: check them in the steps and use the Test buttons. Nothing is written until you save.",
+            assistantNone: "No change proposed.", assistantDropped: "Dropped", assistantNewEntry: "new entry", assistantEntry: "entry",
+            assistantWithout: "without {keys}: type them in the field", assistantClear: "New conversation", assistantError: "The assistant did not answer", yes: "yes", no: "no"
         }
     }
 
@@ -88,7 +102,9 @@
         partsOriginal: {},
         partsOpen: {},     // field id -> true: its files shown one by one
         fetching: {},      // field id -> "wait" | { ok, message } of its fetch button
-        query: ""          // the search among the settings (header): not empty, its results instead of the step
+        query: "",         // the search among the settings (header): not empty, its results instead of the step
+        // the AI assistant (panel on the right, setup/lib/assistant.js): the conversation, the changes of its last answer
+        assistant: { open: false, messages: [], busy: false, error: null, proposals: [], dropped: [], applied: false, draft: "" }
     }
 
     const t = key => TEXT[ui.lang][key] || key
@@ -795,6 +811,183 @@
             last ? (ui.saved ? el("span") : el("button", { type: "button", id: "save", class: "btn primary", disabled: !changeCount() || problems().length > 0, onclick: save }, t("save")))
                 : el("button", { type: "button", class: "btn primary", onclick: () => go(ui.step + 1) }, (ui.step == 0 ? t("welcomeStart") : t("next")) + " →")))
         updateNav()
+        renderAssistant()
+    }
+
+    // ---- the AI assistant: a request in words -> changes proposed by the LLM (POST /api/assistant), applied by choice
+
+    const aiSettings = () => ({ provider: ui.values.aiProvider || "", url: ui.values.aiUrl || "", model: ui.values.aiModel || "",
+        apiKey: ui.values.aiApiKey || "", timeout: ui.values.aiTimeout ? Number(ui.values.aiTimeout) * 1000 : undefined })
+    const aiReady = () => !!ui.values.aiProvider && !!ui.values.aiModel
+    const plainOption = option => ({ value: option.value === undefined ? null : option.value, label: tr(option.label) })
+
+    // The fields as the LLM sees them: id, label, type, options, help, step; for the entries their sub-fields, with the
+    // kinds of entry they apply to (e.g. only for client: hana)
+    function catalog() {
+        const list = []
+        STEPS.forEach(step => {
+            let group = null
+            for (const field of step.fields) {
+                if (field.group) { group = tr(field.group); continue }
+                if (!field.id || ["hidden", "driver"].includes(field.type)) continue
+                const options = typeof field.options == "function" ? field.options(ui.values) : field.options
+                const item = { id: field.id, type: field.type, label: tr(field.label), step: tr(step.title), group, help: tr(field.help),
+                    active: visible(field), computed: !!ui.computed[field.id] && !ui.replaced[field.id], advanced: !!field.advanced }
+                if (options) item.options = options.map(option => option && typeof option == "object" ? plainOption(option) : { value: option })
+                if (field.type == "entries") {
+                    const kind = field.entry.find(f => f.type == "select" && f.path)
+                    const kinds = kind ? kind.options.map(o => o.value) : []
+                    item.entry = field.entry.filter(f => f.path && f.type != "driver").map(f => {
+                        const sub = { path: f.path.join("."), type: f.type, label: tr(f.label), help: tr(f.help), required: !!f.required }
+                        if (f.options) sub.options = f.options.map(plainOption)
+                        if (f.when && kind) {
+                            const fits = kinds.filter(value => { try { return f.when(setPathCopy(kind.path, value)) } catch { return false } })
+                            // the shorter list: those it applies to, or those it does not
+                            const others = kinds.filter(value => !fits.includes(value))
+                            if (fits.length && others.length) {
+                                if (fits.length <= others.length) sub.only = `${kind.path.join(".")}: ${fits.join(", ")}`
+                                else sub.except = `${kind.path.join(".")}: ${others.join(", ")}`
+                            }
+                        }
+                        return sub
+                    })
+                }
+                list.push(item)
+            }
+        })
+        return list
+    }
+    function setPathCopy(path, value) { const object = {}; setPath(object, path, value); return object }
+
+    async function askAssistant() {
+        const a = ui.assistant
+        const text = a.draft.trim()
+        if (!text || a.busy) return
+        a.messages.push({ role: "user", content: text })
+        a.draft = ""; a.busy = true; a.error = null; a.applied = false
+        renderAssistant()
+        const fields = catalog()
+        try {
+            const res = await fetch("/api/assistant", { method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ai: aiSettings(), catalog: fields, values: Object.fromEntries(fields.map(f => [f.id, ui.values[f.id]])), messages: a.messages, lang: ui.lang }) })
+            const answer = await res.json()
+            if (!res.ok) throw new Error(answer.error || `HTTP ${res.status}`)
+            a.proposals = (answer.changes || []).map(change => ({ ...change, selected: true }))
+            a.dropped = answer.dropped || []
+            a.messages.push({ role: "assistant", content: JSON.stringify({ reply: answer.reply, changes: answer.changes }), reply: answer.reply || "" })
+        }
+        catch (error) {
+            a.error = error.message
+            a.messages.pop()
+            a.draft = text
+        }
+        a.busy = false
+        renderAssistant()
+    }
+
+    function mergeInto(target, part) {
+        for (const [key, value] of Object.entries(part)) {
+            if (value && typeof value == "object" && !Array.isArray(value) && target[key] && typeof target[key] == "object" && !Array.isArray(target[key])) mergeInto(target[key], value)
+            else target[key] = clone(value)
+        }
+    }
+
+    function applyProposals() {
+        const a = ui.assistant
+        const fields = new Map(allFields().map(f => [f.id, f]))
+        for (const change of a.proposals.filter(c => c.selected)) {
+            const field = fields.get(change.field)
+            if (!field) continue
+            if ("value" in change) {
+                let value = change.value
+                if (field.type == "select") {
+                    const options = typeof field.options == "function" ? field.options(ui.values) : field.options
+                    const option = options.find(o => same(o.value === undefined ? null : o.value, value))
+                    if (!option) continue
+                    value = option.value
+                }
+                ui.values[field.id] = clone(value)
+                if (ui.computed[field.id]) ui.replaced[field.id] = true
+            }
+            else if (change.add) {
+                const list = Array.isArray(ui.values[field.id]) ? ui.values[field.id] : (ui.values[field.id] = [])
+                list.push(clone(change.add))
+                ui.open.add(`${field.id}_${list.length - 1}`)
+            }
+            else if (change.set) {
+                const entry = (ui.values[field.id] || [])[change.index]
+                if (!entry || isComputed(entry)) continue
+                mergeInto(entry, change.set)
+                ui.open.add(`${field.id}_${change.index}`)
+            }
+        }
+        a.proposals = []; a.dropped = []; a.applied = true
+        render()
+    }
+
+    // a long label without its parenthesis (e.g. the list of the databases)
+    const shortLabel = label => label.length > 60 ? label.replace(/\s*\(.*\)\s*$/, "") : label
+    const masked = value => JSON.stringify(value === undefined ? null : value, (key, v) => key && SECRET_KEY.test(key) && typeof v == "string" && v ? t("masked") : v)
+    function proposalView(change, index) {
+        const field = allFields().find(f => f.id == change.field)
+        let what
+        if ("value" in change) {
+            const before = ui.values[change.field]
+            const label = v => {
+                if (field?.type == "select") {
+                    const options = typeof field.options == "function" ? field.options(ui.values) : field.options || []
+                    const option = options.find(o => same(o.value === undefined ? null : o.value, v === undefined ? null : v))
+                    if (option) return tr(option.label)
+                }
+                if (field?.type == "checkbox") return v ? t("yes") : t("no")
+                return v === undefined || v === "" || v === null ? t("unset") : masked(v)
+            }
+            what = el("span", { class: "change" }, el("s", {}, label(before)), " → ", el("strong", {}, label(change.value)))
+        }
+        else what = el("div", {}, el("span", { class: "muted" }, change.add ? t("assistantNewEntry") : `${t("assistantEntry")} ${change.index + 1}`),
+            el("pre", {}, JSON.stringify(change.add || change.set, (key, v) => key && SECRET_KEY.test(key) && typeof v == "string" && v ? t("masked") : v, 2)))
+        return el("label", { class: "proposal" },
+            el("input", { type: "checkbox", checked: change.selected, onchange: e => { change.selected = e.target.checked; renderAssistant() } }),
+            el("div", {}, el("div", {}, el("strong", {}, shortLabel(change.label || change.field)), el("span", { class: "muted" }, ` — ${change.step || ""}`)), what,
+                change.removed ? el("div", { class: "muted" }, t("assistantWithout").replace("{keys}", change.removed.join(", "))) : null))
+    }
+
+    function renderAssistant() {
+        const a = ui.assistant
+        const toggle = document.getElementById("assistant-toggle")
+        if (toggle) { toggle.textContent = t("assistant"); toggle.setAttribute("aria-expanded", a.open) }
+        let panel = document.getElementById("assistant")
+        // on a wide screen the page makes room for the panel (style.css, body.with-assistant)
+        document.body.classList.toggle("with-assistant", a.open)
+        if (!a.open) { panel?.remove(); return }
+        if (!panel) { panel = el("aside", { id: "assistant", class: "assistant", "aria-label": t("assistantTitle") }); document.body.append(panel) }
+        panel.style.top = `${document.querySelector(".top")?.offsetHeight || 0}px`
+        const head = el("div", { class: "assistant-head" }, el("h2", {}, t("assistantTitle")),
+            a.messages.length ? el("button", { type: "button", class: "btn small", onclick: () => { Object.assign(a, { messages: [], proposals: [], dropped: [], error: null, applied: false }); renderAssistant() } }, t("assistantClear")) : null,
+            el("button", { type: "button", class: "btn small", onclick: () => { a.open = false; renderAssistant() } }, "✕"))
+        if (!ui.server) { panel.replaceChildren(head); return }
+        if (!aiReady()) {
+            const operations = STEPS.findIndex(s => s.id == "operations")
+            panel.replaceChildren(head, el("p", {}, t("assistantOff")),
+                el("button", { type: "button", class: "btn primary", onclick: () => { a.open = false; go(operations) } }, t("assistantSetUp")))
+            return
+        }
+        const log = el("div", { class: "assistant-log" }, a.messages.map(m => el("div", { class: `bubble from-${m.role}` }, m.role == "user" ? m.content : (m.reply || ""))),
+            a.busy ? el("div", { class: "bubble from-assistant muted" }, t("assistantThinking")) : null,
+            a.error ? el("div", { class: "result bad" }, `${t("assistantError")}: ${a.error}`) : null)
+        const proposals = a.proposals.length ? el("div", { class: "proposals" }, el("h3", {}, t("assistantChanges")), a.proposals.map(proposalView),
+            el("button", { type: "button", class: "btn primary", disabled: !a.proposals.some(c => c.selected), onclick: applyProposals }, t("assistantApply")))
+            : a.messages.length && !a.busy && !a.error && !a.applied ? el("p", { class: "muted" }, t("assistantNone")) : null
+        const dropped = a.dropped.length ? el("details", { class: "muted" }, el("summary", {}, `${t("assistantDropped")}: ${a.dropped.length}`),
+            el("ul", {}, a.dropped.map(d => el("li", {}, `${d.field}: ${d.reason}`)))) : null
+        const box = el("textarea", { rows: 3, placeholder: t("assistantPlaceholder"), disabled: a.busy,
+            oninput: e => { a.draft = e.target.value },
+            onkeydown: e => { if (e.key == "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); askAssistant() } } })
+        box.value = a.draft
+        panel.replaceChildren(head, el("p", { class: "muted small" }, t("assistantPrivacy")), log, proposals, dropped,
+            a.applied ? el("div", { class: "result ok" }, t("assistantApplied")) : null,
+            el("div", { class: "assistant-input" }, box, el("button", { type: "button", class: "btn primary", disabled: a.busy, onclick: askAssistant }, t("assistantSend"))))
+        log.scrollTop = log.scrollHeight
     }
 
     function go(index) {
@@ -812,6 +1005,7 @@
             try { localStorage.setItem("qe-setup-lang", ui.lang) } catch { }
             render()
         })
+    document.getElementById("assistant-toggle")?.addEventListener("click", () => { ui.assistant.open = !ui.assistant.open; renderAssistant() })
     const searchBox = document.getElementById("search")
     if (searchBox) {
         searchBox.addEventListener("input", () => { if (ui.server) setQuery(searchBox.value) })

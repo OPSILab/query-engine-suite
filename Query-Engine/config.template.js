@@ -152,6 +152,18 @@ module.exports = {
   // hideFieldsSecret in the config of the Source-Connector, so that the live Simple search shows the pseudonyms stored.
   // Empty: the APIs with hideFields are not searched live.
   hideFieldsSecret: "",
+  // The LLM of the AI features: for now the assistant of the guided setup (setup.cmd / setup.sh), which proposes the
+  // values of the fields from a request in words. Off with provider "". provider: "openai" (any API compatible with
+  // OpenAI's chat completions: OpenAI, Azure OpenAI, Mistral, Ollama, LM Studio, vLLM...) or "anthropic". url: the base
+  // of the API (empty: https://api.openai.com/v1 / https://api.anthropic.com; Ollama: http://localhost:11434/v1).
+  // apiKey: never committed (empty for a local model). Passwords, keys and tokens are never sent to the LLM.
+  ai: {
+    provider: "",
+    url: "",
+    model: "",
+    apiKey: "",
+    timeout: 60000         // ms, per request
+  },
   // Simple search: besides the MinIO files, the APIs of apiConnectorConfig.apiUrls (same format as in the
   // Source-Connector config; an API with simpleSearch: false is skipped) and Orion are searched live.
   // What is left out is reported to the frontend, which shows it as a warning.

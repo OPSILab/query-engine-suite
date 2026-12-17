@@ -15,6 +15,7 @@ const files = require("./lib/files")
 const checks = require("./lib/checks")
 const drivers = require("./lib/drivers")
 const plugins = require("./lib/plugins")
+const assistant = require("./lib/assistant")
 
 const ROOT = path.resolve(__dirname, "..")
 const UI = path.join(__dirname, "ui")
@@ -65,7 +66,7 @@ function foreignOrigin(req) {
     }
 }
 
-function createServer(root = ROOT, { onQuit = () => process.exit(0), installDriver = drivers.install } = {}) {
+function createServer(root = ROOT, { onQuit = () => process.exit(0), installDriver = drivers.install, complete = assistant.complete } = {}) {
     return http.createServer(async (req, res) => {
         const url = new URL(req.url, `http://${HOST}`)
         // only pages of this computer: a request whose Host is not 127.0.0.1 / localhost (a DNS rebinding) is refused
@@ -97,6 +98,15 @@ function createServer(root = ROOT, { onQuit = () => process.exit(0), installDriv
                 if (!drivers.DRIVERS[client])
                     return send(res, 400, { error: `no driver to install for "${client}"` })
                 return send(res, 200, await installDriver(root, client))
+            }
+            // the assistant (lib/assistant.js): the changes proposed by the LLM for a request in words; nothing is written
+            if (req.method == "POST" && url.pathname == "/api/assistant") {
+                try {
+                    return send(res, 200, await assistant.ask(root, await readBody(req), { complete }))
+                }
+                catch (error) {
+                    return send(res, 400, { error: error.message })
+                }
             }
             if (req.method == "POST" && url.pathname == "/api/quit") {
                 send(res, 200, { ok: true })

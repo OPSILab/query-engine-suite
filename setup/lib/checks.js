@@ -209,7 +209,12 @@ async function url(root, { url, path: suffix = "" }) {
     return answer.status < 500 ? ok(`it answers (HTTP ${answer.status})`) : fail(`HTTP ${answer.status}`)
 }
 
-const CHECKS = { mongo, postgres, minio, keycloak, realmKey, url }
+// The assistant: one short request to its LLM (lib/assistant.js)
+async function ai(root, params) {
+    return ok(await require("./assistant").test(root, params))
+}
+
+const CHECKS = { mongo, postgres, minio, keycloak, realmKey, url, ai }
 
 async function check(root, kind, params = {}) {
     const run = CHECKS[kind]
