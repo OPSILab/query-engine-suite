@@ -28,7 +28,8 @@ jobs:
       matrix:
         include:
           - project: Source-Connector
-            files: test/elasticsearchConnector.test.js test/kafkaConnector.test.js test/cassandraConnector.test.js
+            # the connectors are plugins: their tests are in plugins/<id>/test
+            files: plugins/elasticsearch/test/connector.test.js plugins/kafka/test/connector.test.js plugins/cassandra/test/connector.test.js
             elasticsearch: http://127.0.0.1:9201
             kafka: 127.0.0.1:9094
             cassandra: 127.0.0.1:9043
