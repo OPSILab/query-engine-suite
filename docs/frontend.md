@@ -17,7 +17,7 @@ Development notes are in `frontend/local.md`.
 
 | Page | Route | Shown to | Purpose |
 |---|---|---|---|
-| Query engine | `/` | everyone who can open the app | Simple search, Advanced search, SQL, GraphQL |
+| Query engine | `/` | everyone who can open the app | Simple search, Advanced search, SQL, GraphQL, and the [AI search](ai-search.html) when it is on |
 | Welcome | `/welcome` | a new installation (`setup.enabled`), once per browser | the guided setup, the login, or the suite (below) |
 | Status log | `/status-log` | everyone (credentials hidden from non-administrators) | [Status log](status-log.html) |
 | Configuration | `/configuration` | everyone | what can be seen of the Source-Connector configuration, read only (below) |

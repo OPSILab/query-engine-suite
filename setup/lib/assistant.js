@@ -1,6 +1,7 @@
 // The assistant of the guided setup: a request in words -> the values of the fields, proposed by an LLM (the `ai` of
 // the config of the Query-Engine: provider "openai" - any API compatible with OpenAI's chat completions: OpenAI, Azure
-// OpenAI, Mistral, Ollama, LM Studio, vLLM... - or "anthropic"; off with provider "").
+// OpenAI, Mistral, Ollama, LM Studio, vLLM... - "anthropic" or "gemini"; off with provider ""; the client is
+// Query-Engine/utils/llm.js, shared with the AI search).
 //
 // What reaches the LLM: the fields of the wizard (id, label, type, options, help: the catalog made by the page) and
 // their values, with passwords, keys, tokens and the credentials written in addresses replaced by ***. What comes back
@@ -11,12 +12,9 @@
 const fs = require("fs")
 const path = require("path")
 const { execFileSync } = require("child_process")
+// the client of the LLMs is the one of the Query-Engine (utils/llm.js), also used by its AI search
+const { PROVIDERS, MASK, plainObject, short, maskString, complete } = require("../../Query-Engine/utils/llm")
 
-const PROVIDERS = {
-    openai: { url: "https://api.openai.com/v1" },
-    anthropic: { url: "https://api.anthropic.com" }
-}
-const MASK = "***"
 const SECRET_KEY = /pass|secret|token|api[-_]?key|access[-_]?key|private[-_]?key|authorization|credential/i
 // at most these messages of the conversation are sent again (the values are sent fresh every time)
 const HISTORY = 12
@@ -24,15 +22,7 @@ const LONG_JSON = 2000
 
 // a field holding a secret: a password, or a text named like a secret (minioAccessKey; not userFromToken, a checkbox)
 const secretField = field => field.type == "password" || ["text", "url", "json", "pem"].includes(field.type) && SECRET_KEY.test(field.id)
-const plainObject = value => value !== null && typeof value == "object" && !Array.isArray(value)
 const json = value => JSON.stringify(value === undefined ? null : value)
-
-// A string without the credentials of an address: scheme://user:password@host, user:password@host (Kafka brokers)
-function maskString(text) {
-    return text
-        .replace(/([a-z][a-z0-9+.-]*:\/\/)[^\/\s@]+@/gi, `$1${MASK}@`)
-        .replace(/^[^\s\/@:]+:[^\s\/@]+@/, `${MASK}@`)
-}
 
 // A value without its secrets: the keys that look like secrets (password, apiKey, token...) hidden when set, the
 // credentials of the addresses hidden
@@ -68,10 +58,6 @@ function maskValues(values = {}, catalog = []) {
 }
 
 const optionText = options => (options || []).map(option => option.label && json(option.value) != json(option.label) ? `${json(option.value)}=${option.label}` : json(option.value)).join(", ")
-const short = (text, size = 240) => {
-    const value = String(text || "").replace(/\s+/g, " ").trim()
-    return value.length > size ? value.slice(0, size - 1) + "…" : value
-}
 
 // One line per field (and per sub-field of the entries)
 function catalogText(catalog) {
@@ -265,55 +251,6 @@ function settingsOf(root, ai = {}) {
     if (!settings.apiKey && root)
         settings.apiKey = apiKeyOf(root)
     return settings
-}
-
-// One answer of the LLM: its text
-async function complete(ai, system, messages, { fetch: fetchImpl = globalThis.fetch } = {}) {
-    const provider = String(ai?.provider || "")
-    if (!PROVIDERS[provider])
-        throw new Error(provider ? `unknown provider "${provider}" (openai or anthropic)` : "the assistant is off: choose its provider")
-    if (!ai.model)
-        throw new Error("the model is missing")
-    const base = String(ai.url || PROVIDERS[provider].url).replace(/\/+$/, "")
-    const key = String(ai.apiKey || "")
-    const extra = plainObject(ai.options) ? ai.options : {}
-    let url, headers, body
-    if (provider == "anthropic") {
-        url = `${base}/v1/messages`
-        headers = { "content-type": "application/json", "anthropic-version": "2023-06-01", ...(key ? { "x-api-key": key } : {}) }
-        body = { model: ai.model, max_tokens: Number(ai.maxTokens) || 4096, system, messages, ...extra }
-    }
-    else {
-        url = `${base}/chat/completions`
-        headers = { "content-type": "application/json", ...(key ? { authorization: `Bearer ${key}`, ...(/\.azure\.com/i.test(base) ? { "api-key": key } : {}) } : {}) }
-        body = { model: ai.model, messages: [{ role: "system", content: system }, ...messages], ...extra }
-    }
-    const hide = text => key ? String(text).split(key).join(MASK) : String(text)
-    let res
-    try {
-        res = await fetchImpl(url, { method: "POST", headers, body: JSON.stringify(body), signal: AbortSignal.timeout(Number(ai.timeout) || 60000) })
-    }
-    catch (error) {
-        throw new Error(hide(error.name == "TimeoutError" ? `no answer from ${base} in time` : `${base} not reachable: ${error.cause?.message || error.message}`))
-    }
-    const text = await res.text()
-    let data
-    try {
-        data = JSON.parse(text)
-    }
-    catch {
-        data = null
-    }
-    if (!res.ok) {
-        const message = data?.error?.message || data?.message || text
-        throw new Error(hide(`${provider} ${res.status}: ${short(message, 300)}`))
-    }
-    const answer = provider == "anthropic"
-        ? (data?.content || []).filter(part => part.type == "text").map(part => part.text).join("")
-        : data?.choices?.[0]?.message?.content
-    if (typeof answer != "string")
-        throw new Error("the answer has no text")
-    return answer
 }
 
 // POST /api/assistant: { ai, catalog, values, messages, lang } -> { reply, changes, dropped }

@@ -10,6 +10,10 @@ router.post(encodeURI("/query"), auth, bodyCheck, controller.query)//, controlle
 router.get(encodeURI("/query"), auth, controller.queryMongo)
 router.get(encodeURI("/query/simple/limits"), auth, controller.simpleSearchLimits)
 router.get(encodeURI("/collections"), auth, controller.getCollections)
+// AI search (services/aiSearch.js): whether it is on and with which models (no secrets); a request in words -> a search
+// proposed by an LLM, to be checked and run by the user
+router.get(encodeURI("/ai/info"), controller.aiInfo)
+router.post(encodeURI("/ai/search"), auth, controller.aiSearch)
 router.get(encodeURI("/keys"), auth, controller.getKeys)
 router.get(encodeURI("/keys/notIndexed"), auth, controller.getKeysWithValuesNotIndexed)
 router.get(encodeURI("/values"), auth, controller.getValues)

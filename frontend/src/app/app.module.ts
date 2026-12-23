@@ -21,6 +21,7 @@ import { IntroComponent } from './home/intro/intro.component';
 import { QueryEngineComponent } from './data-space/query-engine/query-engine.component';
 import { AutocompleteComponent } from './data-space/query-engine/autocomplete/autocomplete.component';
 import { SqlEditorComponent } from './data-space/query-engine/sql-editor/sql-editor.component';
+import { AiSearchComponent } from './data-space/query-engine/ai-search/ai-search.component';
 import { GraphqlEditorComponent } from './data-space/query-engine/graphql-editor/graphql-editor.component';
 
 import { AuthLoginComponent } from './auth/login/auth-login.component';
@@ -57,6 +58,7 @@ export function translateLoaderFactory(http: HttpClient) {
     QueryEngineComponent,
     AutocompleteComponent,
     SqlEditorComponent,
+    AiSearchComponent,
     GraphqlEditorComponent,
     AuthLoginComponent,
     AuthCallbackComponent,

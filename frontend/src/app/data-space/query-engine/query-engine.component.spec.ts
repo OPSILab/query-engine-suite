@@ -23,6 +23,7 @@ interface Backend {
   warningsHeader?: string;                      // X-Query-Warnings of the query responses
   graphql?: (query: string) => any;             // POST /graphql, by document
   examples?: any;                               // GET assets/query-examples.json
+  ai?: any;                                     // GET /api/ai/info
 }
 
 // Real BeopenAPIService on a fake HttpClient: the component's requests go through the real request builders.
@@ -41,6 +42,7 @@ function fakeHttp(backend: Backend) {
       if (url.includes('/api/entries')) return backend.entries?.(options.params.get('key')) ?? [];
       if (url.includes('/api/user')) return { email: 'anna@demetrix.it' };
       if (url.includes('/api/query/simple/limits')) return { warnings: backend.limits ?? [] };
+      if (url.includes('/api/ai/info')) return backend.ai ?? { enabled: false };
       return [];
     }),
     request: (method: string, url: string, options: any) => {
@@ -1513,3 +1515,112 @@ describe('the other filters, at least one filter, same element (Advanced search)
   });
 });
 
+
+describe('the AI search (fifth mode)', () => {
+  const flush = () => new Promise(resolve => setTimeout(resolve));
+  const ON = { enabled: true, server: { provider: 'openai', model: 'm' }, personalKeys: false, providers: [] };
+  const queries = (requests: any[]) => requests.filter(r => r.method === 'POST' && r.url.endsWith('/api/query')).map(r => r.options.body);
+
+  it('a mode only when the Query-Engine has it on, for a user who can use it', async () => {
+    const off = create();
+    await off.comp.ngOnInit();
+    await flush();
+    expect(off.comp.modes).toEqual(['Simple search', 'Advanced search', 'Query SQL', 'Query GraphQL']);
+
+    const open = create({ backend: { ai: ON } });
+    await open.comp.ngOnInit();
+    await flush();
+    expect(open.comp.modes.at(-1)).toBe('AI search'); // no login at all
+
+    const anonymous = create({ backend: { ai: ON }, settings: { enableAuthentication: true }, loggedIn: false });
+    await anonymous.comp.ngOnInit();
+    await flush();
+    expect(anonymous.comp.modes).not.toContain('AI search');
+
+    const logged = create({ backend: { ai: ON }, settings: { enableAuthentication: true }, loggedIn: true });
+    await logged.comp.ngOnInit();
+    await flush();
+    expect(logged.comp.modes).toContain('AI search');
+  });
+
+  it('a user who leaves while in the mode is taken to the Advanced search', async () => {
+    const { comp } = create({ backend: { ai: ON } });
+    await comp.ngOnInit();
+    await flush();
+    comp.setMode('AI search');
+    comp.aiInfo = { ...ON, enabled: false };
+    (comp as any).refreshModes();
+    expect(comp.modes).not.toContain('AI search');
+    expect(comp.mode).toBe('Advanced search');
+  });
+
+  it('the collections are those of "Search in", the same array until they change', async () => {
+    const { comp } = create({ backend: { ai: ON, collections: { collections: [{ id: 'api', advancedSearch: true, simpleSearch: true }, { id: 'orion', advancedSearch: true, simpleSearch: false }] } } });
+    await comp.ngOnInit();
+    await flush();
+    const first = comp.aiCollections;
+    expect(first).toEqual(['api', 'orion']);
+    expect(comp.aiCollections).toBe(first);
+    comp.toggleCollection('api');
+    expect(comp.aiCollections).toEqual(['orion']);
+  });
+
+  it('an Advanced search proposal fills the filters, the result fields and the collections like a ready search', async () => {
+    const { comp, http, toast } = create({ backend: { ai: ON, collections: { collections: [{ id: 'api', advancedSearch: true, simpleSearch: true }, { id: 'orion', advancedSearch: true, simpleSearch: false }] }, query: () => ({ results: [], hasMore: false, next: {} }) } });
+    await comp.ngOnInit();
+    await flush();
+    comp.setMode('AI search');
+    const query: any = { mode: 'advanced', search: { label: 'IT', filters: [{ key: 'dimensions.geo', value: 'IT' }, { key: 'value', min: 10 }, { key: 'kind', exists: false }], fields: { mode: 'select', paths: ['value'] }, collections: ['orion'] } };
+    comp.applyAiQuery({ query, run: false });
+    expect(comp.mode).toBe('Advanced search');
+    expect(comp.lines).toEqual([
+      { key: 'dimensions.geo', value: 'IT', type: 'String' },
+      { key: 'value', value: '', type: 'Number', min: '10', max: '' },
+      { key: 'kind', value: '', type: 'Missing' },
+    ]);
+    expect(comp.fieldsPaths).toBe('value');
+    expect(comp.selectedCollections).toEqual(['orion']);
+    expect(toast.show).toHaveBeenCalled(); // "check it and press Apply Query"
+    expect(queries(http.requests)).toEqual([]); // nothing searched
+    // and with run: the search starts
+    comp.applyAiQuery({ query, run: true });
+    await flush();
+    expect(queries(http.requests)).toHaveLength(1);
+    expect(queries(http.requests)[0].collections).toEqual(['orion']);
+  });
+
+  it('a result of an aggregation of the proposal is set as in a ready search', () => {
+    const { comp } = create({ backend: { ai: ON } });
+    comp.applyAiQuery({ query: { mode: 'advanced', search: { label: 'x', filters: [{ key: 'a', value: '1' }], result: { type: 'distinct', field: 'dimensions.geo', sort: 'value', limit: 5 }, match: 'any' } }, run: false });
+    expect(comp.output).toBe('distinct');
+    expect(comp.distinctField).toBe('dimensions.geo');
+    expect(comp.distinctSort).toBe('value');
+    expect(comp.matchAny).toBe(true);
+  });
+
+  it('simple, SQL and GraphQL proposals go in their own form', () => {
+    const { comp } = create({ backend: { ai: ON } });
+    comp.applyAiQuery({ query: { mode: 'simple', text: 'bike lane' }, run: false });
+    expect([comp.mode, comp.value]).toEqual(['Simple search', 'bike lane']);
+    comp.applyAiQuery({ query: { mode: 'sql', sql: 'SELECT * FROM sources' }, run: false });
+    expect([comp.mode, comp.sqlQuery]).toEqual(['Query SQL', 'SELECT * FROM sources']);
+    comp.applyAiQuery({ query: { mode: 'graphql', query: '{ surveys }' }, run: false });
+    expect([comp.mode, comp.graphqlText]).toEqual(['Query GraphQL', '{ surveys }']);
+  });
+
+  it('a proposal that is not a search of the form is not applied', () => {
+    const { comp, toast } = create();
+    comp.setMode('Query SQL');
+    comp.applyAiQuery({ query: { mode: 'advanced', search: { label: 'x', filters: [] } }, run: false });
+    expect(comp.mode).toBe('Query SQL');
+    expect(toast.show).toHaveBeenCalled();
+  });
+
+  it('the proposal in words: the filters as the ready searches show them', () => {
+    const { comp } = create({ backend: {}, translation: { instant: (key: string) => key } });
+    const lines = comp.describeAiQuery({ mode: 'advanced', search: { label: 'x', filters: [{ key: 'a.b', value: 'IT' }, { key: 'n', min: 1, max: 5 }, { key: 'c', exists: true }] } });
+    expect(lines).toEqual(['a.b = IT', '1 ≤ n ≤ 5', 'c: Field exists']);
+    expect(comp.describeAiQuery({ mode: 'simple', text: 'bike' })).toEqual(['bike']);
+    expect(comp.describeAiQuery({ mode: 'sql', sql: 'SELECT 1' })).toEqual([]);
+  });
+});

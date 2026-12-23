@@ -35,7 +35,7 @@
 
     <!-- Collections searched (Sources = API data, Datapoints = Orion, Files = MinIO): remembered per browser.
          Shown only when the Query-Engine has them (GET /api/collections). -->
-    @if ((mode == 'Simple search' || mode == 'Advanced search') && collectionOptions.length) {
+    @if ((mode == 'Simple search' || mode == 'Advanced search' || mode == 'AI search') && collectionOptions.length) {
       <div class="ds-collections">
         <div class="ds-field-row">
           <label class="ds-field-label" id="ds-collections-label">{{ 'Search in' | translate }}</label>
@@ -604,6 +604,13 @@
       </div>
     }
 
+    <!-- the AI search: the proposals are applied to the form of their own mode, where Apply Query is -->
+    @if (mode == 'AI search') {
+      <bx-ai-search [info]="aiInfo" [visibility]="visibility" [collections]="aiCollections" [blocked]="noCollectionSelected"
+        [describe]="describeAiQuery" (apply)="applyAiQuery($event)"></bx-ai-search>
+    }
+
+    @if (mode != 'AI search') {
     <div class="ds-action-row" [class.ds-action-row--stuck]="actionsStuck">
       <button
         type="button"
@@ -654,6 +661,7 @@
         }
       </span>
     </div>
+    }
 
   </div>
   <!-- See actionsStuck in the component: tells whether the end of the panel

@@ -4,6 +4,7 @@ const config = require('../../config')
 const fs = require("fs")
 const simpleSearch = require("../services/simpleSearch")
 const cacheRefresh = require("../services/cacheRefresh")
+const aiSearch = require("../services/aiSearch")
 const { connectors, collectionSettings, defaultCollections, storedCollections, parseCollections } = require("../services/collections")
 const manageCollectionsView = fs.readFileSync("api/view/manage-collections.html", "utf-8")
 
@@ -230,6 +231,24 @@ module.exports = {
             // Advanced search body.aggregate types offered (services/aggregate.js: pipeline only if allowed)
             aggregations: aggregationTypes()
         })
+    },
+
+    // AI search: { enabled, server: { provider, model } | null, personalKeys, providers }
+    aiInfo: async (req, res) => {
+        res.send(aiSearch.info())
+    },
+
+    // POST /ai/search { messages, collections?, llm?: { provider, model, apiKey }, lang } -> { reply, query, warnings, dropped }.
+    // The body is never logged: it may hold the key of the user.
+    aiSearch: async (req, res) => {
+        try {
+            res.send(await aiSearch.ask(req.body, { prefix: req.body?.prefix, bucketName: req.body?.bucketName, visibility: req.headers.visibility }))
+        }
+        catch (error) {
+            // the message of the LLM client has the key hidden
+            logger.error("AI search: " + (error.message || String(error)))
+            res.status(error.status || 502).send(error.message || String(error))
+        }
     },
 
     simpleSearchLimits: async (req, res) => {

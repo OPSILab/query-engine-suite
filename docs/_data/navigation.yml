@@ -11,6 +11,7 @@
   pages:
     - { title: Query Engine, url: /query-engine.html }
     - { title: Advanced search paging, url: /advanced-search-paging.html }
+    - { title: AI search, url: /ai-search.html }
     - { title: Query cache, url: /cache.html }
     - { title: Status log, url: /status-log.html }
     - { title: Authentication, url: /authentication.html }

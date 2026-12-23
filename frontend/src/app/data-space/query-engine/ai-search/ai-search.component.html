@@ -1,0 +1,87 @@
+<div class="ds-mode-panel ds-mode-panel--wide ai">
+  <p class="ai__note" role="note">{{ 'AI search note' | translate }}</p>
+
+  <!-- the model: the one of the server and / or the own one (provider, model, key) -->
+  <div class="ai__model">
+    @if (canChoose) {
+      <div class="ds-pills" role="group" [attr.aria-label]="'AI model' | translate">
+        <button type="button" class="ds-pill" [class.ds-pill--active]="source === 'server'" [attr.aria-pressed]="source === 'server'"
+          (click)="source = 'server'">{{ 'AI server model' | translate }}: {{ info?.server?.model }}</button>
+        <button type="button" class="ds-pill" [class.ds-pill--active]="source === 'own'" [attr.aria-pressed]="source === 'own'"
+          (click)="source = 'own'">{{ 'AI own model' | translate }}</button>
+      </div>
+    } @else if (source === 'server') {
+      <span class="ds-badge ds-badge--outline">{{ 'AI server model' | translate }}: {{ info?.server?.model }}</span>
+    }
+    @if (source === 'own') {
+      <div class="ai__own">
+        <select class="ds-select" [(ngModel)]="own.provider" [ngModelOptions]="{ standalone: true }" [attr.aria-label]="'AI provider' | translate">
+          @for (p of info?.providers ?? []; track p) {
+            <option [value]="p">{{ p }}</option>
+          }
+        </select>
+        <input class="ds-input" type="text" [(ngModel)]="own.model" [ngModelOptions]="{ standalone: true }"
+          [placeholder]="'AI model name' | translate" [attr.aria-label]="'AI model name' | translate" autocomplete="off" spellcheck="false" />
+        <input class="ds-input" type="password" [(ngModel)]="own.apiKey" [ngModelOptions]="{ standalone: true }"
+          [placeholder]="'AI api key' | translate" [attr.aria-label]="'AI api key' | translate" autocomplete="off" />
+      </div>
+      <p class="ai__note">{{ 'AI own key note' | translate }}</p>
+    }
+  </div>
+
+  <!-- the conversation -->
+  <div class="ai__log" role="log" aria-live="polite">
+    @for (item of items; track trackItem($index)) {
+      <div class="ai__item" [class.ai__item--user]="item.role === 'user'">
+        @if (item.text) {
+          <div class="ai__bubble">{{ item.text }}</div>
+        }
+        @if (item.answer?.query; as query) {
+          <div class="ai__proposal">
+            <div class="ai__proposal-head">
+              <span class="ds-badge">{{ modeLabel(query) | translate }}</span>
+            </div>
+            @if (code(query); as code) {
+              <pre class="ai__code ds-mono">{{ code }}</pre>
+            } @else {
+              <ul class="ai__lines">
+                @for (line of lines(query); track $index) {
+                  <li>{{ line }}</li>
+                }
+              </ul>
+            }
+            @for (w of item.answer?.warnings ?? []; track $index) {
+              <p class="ai__warning" role="alert">{{ 'AI unknown field' | translate: { field: warningField(w) } }}</p>
+            }
+            @if (item.answer?.dropped?.length) {
+              <p class="ai__dropped">{{ 'AI left out' | translate }}: {{ item.answer?.dropped?.join('; ') }}</p>
+            }
+            <div class="ai__actions">
+              <button type="button" class="ds-ghost-button" (click)="use(item, false)">{{ 'AI apply' | translate }}</button>
+              <button type="button" class="ds-primary-button" (click)="use(item, true)">{{ 'AI apply and run' | translate }}</button>
+            </div>
+          </div>
+        } @else if (item.answer?.dropped?.length) {
+          <p class="ai__dropped">{{ 'AI left out' | translate }}: {{ item.answer?.dropped?.join('; ') }}</p>
+        }
+      </div>
+    }
+    @if (busy) {
+      <div class="ai__item"><div class="ai__bubble ai__bubble--wait">{{ 'AI thinking' | translate }}</div></div>
+    }
+    @if (error) {
+      <p class="ai__error" role="alert">{{ error }}</p>
+    }
+  </div>
+
+  <div class="ai__input">
+    <textarea class="ds-input" rows="3" [(ngModel)]="draft" [ngModelOptions]="{ standalone: true }" (keydown)="onKey($event)"
+      [placeholder]="'AI request placeholder' | translate" [attr.aria-label]="'AI request' | translate"></textarea>
+    <div class="ai__buttons">
+      <button type="button" class="ds-primary-button" [disabled]="!canSend" (click)="send()">{{ 'AI ask' | translate }}</button>
+      @if (items.length) {
+        <button type="button" class="ds-ghost-button" [disabled]="busy" (click)="clear()">{{ 'AI new conversation' | translate }}</button>
+      }
+    </div>
+  </div>
+</div>

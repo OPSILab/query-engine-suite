@@ -1,0 +1,136 @@
+.ai {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ai__note {
+  margin: 0;
+  font-size: calc(12.5px * var(--ds-font-scale));
+  color: var(--ds-text-muted);
+}
+
+.ai__model {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ai__own {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.6fr) minmax(160px, 1fr) minmax(200px, 1.4fr);
+  gap: 8px;
+}
+
+.ai__log {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 520px;
+  overflow-y: auto;
+}
+
+.ai__item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.ai__item--user {
+  align-items: flex-end;
+}
+
+.ai__bubble {
+  max-width: 85%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--ds-bg-sunken);
+  color: var(--ds-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ai__item--user .ai__bubble {
+  background: var(--ds-accent-soft);
+  border: 1px solid var(--ds-accent-border);
+}
+
+.ai__bubble--wait {
+  color: var(--ds-text-muted);
+  font-style: italic;
+}
+
+.ai__proposal {
+  width: 100%;
+  max-width: 85%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--ds-border-strong);
+  border-radius: 10px;
+  background: var(--ds-bg-elevated);
+}
+
+.ai__lines {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.ai__code {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--ds-bg-sunken);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: calc(12.5px * var(--ds-font-scale));
+}
+
+.ai__warning,
+.ai__dropped,
+.ai__error {
+  margin: 0;
+  font-size: calc(12.5px * var(--ds-font-scale));
+}
+
+.ai__warning {
+  color: #92400e;
+}
+
+.ai__dropped {
+  color: var(--ds-text-muted);
+}
+
+.ai__error {
+  color: #b91c1c;
+}
+
+.ai__actions,
+.ai__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ai__input {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .ai__own {
+    grid-template-columns: 1fr;
+  }
+
+  .ai__bubble,
+  .ai__proposal {
+    max-width: 100%;
+  }
+}

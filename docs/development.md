@@ -16,7 +16,7 @@ Source-Connector fails when a file of the backends is not named here.
 | Folder | What it is |
 |---|---|
 | `Source-Connector/` | Node.js service that reads the sources (MinIO, Orion, external APIs, other databases) and stores what it reads in MongoDB (one collection per connector) and, optionally, PostgreSQL |
-| `Query-Engine/` | Node.js service that answers the searches of the frontend (Simple search, Advanced search, SQL, GraphQL) on what the Source-Connector stored, and reads some sources live (Simple search) |
+| `Query-Engine/` | Node.js service that answers the searches of the frontend (Simple search, Advanced search, SQL, GraphQL, and the AI search that proposes them) on what the Source-Connector stored, and reads some sources live (Simple search) |
 | `frontend/` | Angular app (data-space-standalone): the searches, the status log, the configuration and the plugins seen read only, the administration pages, the changelog |
 | `setup/` | the guided setup (`setup.cmd` / `setup.sh`): a small local server and a page that write the configuration files of the three |
 | `docs/` | this site (Jekyll): one page per topic, index in `docs/_data/navigation.yml` |
@@ -77,6 +77,7 @@ and the connectors that are on in `sourceConnectors` of `config.js` (each one is
 | `api/services/simpleSearch.js` | Simple search: MinIO, the APIs, Orion live; its options (`simpleSearchOptions`) |
 | `api/services/simpleSearchDatabases.js` | Simple search on the databases of the connectors (SQL here; the others: the `search.js` of their plugin) |
 | `api/services/aggregate.js`, `extract.js`, `unwrap.js`, `dateFilter.js`, `queryGuards.js` | the parts of the Advanced search and the guards of the MongoDB queries built from the request |
+| `api/services/aiSearch.js` | the AI search: the prompt (field names, never data), the check of the proposal (Advanced filters, SQL, GraphQL), the model of the server or of the user, the limit of requests (`ai.search`) |
 | `api/services/visibility.js`, `hideFields.js` | which results a user may see, pseudonyms of fields |
 | `api/services/queryCache.js`, `cacheRefresh.js` | the versioned cache of the GraphQL queries and its refresh |
 | `api/services/statusLog.js` | `GET /api/statuslog` and the ignored urls |
@@ -85,6 +86,7 @@ and the connectors that are on in `sourceConnectors` of `config.js` (each one is
 | `api/services/translationService.js` | translations |
 | `inputConnectors/minioConnector.js`, `inputConnectors/postgresConnector.js` | MinIO for the Simple search, PostgreSQL for the SQL queries |
 | `utils/cacheMigration.js`, `utils/common.js` | import of the old cache, helpers |
+| `utils/llm.js` | the client of the LLMs (OpenAI compatible, Anthropic, Gemini); also required by `setup/lib/assistant.js` |
 | `utils/` shared files | below |
 
 ### Files shared by the two services
@@ -131,7 +133,7 @@ module.exports = {
 
 | Folder | What it is |
 |---|---|
-| `home/`, `data-space/query-engine/` | the search page (Simple / Advanced / SQL / GraphQL) and its service |
+| `home/`, `data-space/query-engine/` | the search page (Simple / Advanced / SQL / GraphQL, and the AI search of `ai-search/`, a mode only when `GET /api/ai/info` says it is on) and its service |
 | `status-log/`, `configuration/`, `plugins/`, `source-connector/`, `cache/` | Status log, Configuration and Plugins (read only, `GET /api/config`; the connectors of the plugins: `connectorLists()` of `services/source-connector.service.ts`), administration of the Source-Connector, of the cache |
 | `changelog/` | the Changelog page (`assets/changelog/`, Markdown per week, Italian and English) |
 | `welcome/` | the welcome page of a new installation |
@@ -146,8 +148,8 @@ vitest (`*.spec.ts`).
 `server.js` (local server, only 127.0.0.1), `lib/configFile.js` (reads and writes `config.js` keeping comments and
 order), `lib/files.js` (the files of the installation), `lib/checks.js` (the Test buttons), `lib/drivers.js` (Install
 the driver), `lib/plugins.js` (the `wizard.js` of the plugins, served as `/plugins.js`), `lib/assistant.js` (the AI
-assistant: `POST /api/assistant`, the prompt without secrets, the two providers, the answer checked against the
-fields; the catalog of the fields is made by `ui/app.js`), `ui/fields.js` (every step
+assistant: `POST /api/assistant`, the prompt without secrets, the answer checked against the
+fields, the client of the LLMs is `Query-Engine/utils/llm.js`; the catalog of the fields is made by `ui/app.js`), `ui/fields.js` (every step
 and field: where it is written, `targets` / `write`; the editors of the entries, e.g. `SQL_ENTRY`, built with the
 plugins: their databases, flags and fields, their connectors), `ui/app.js` (the page), `ui/index.html`, `ui/style.css`.
 

@@ -3,7 +3,7 @@ import { Observable, Subscription, defer, finalize, firstValueFrom, take } from 
 import { ToastService, ToastStatus } from '../../services/toast.service';
 
 import { MODE_NOTICES, NoticesService, SiteNotice } from '../../services/notices.service';
-import { BeopenAPIService, UnwrapOptions, ResultFields, ResultFieldsMode, CollectionInfo, QueryWarning, ResultsPage, SuggestionsPage, AdvancedOptions, AggregateType, AggregateOp, SortField } from '../../services/be-open.service';
+import { BeopenAPIService, AiInfo, AiQuery, UnwrapOptions, ResultFields, ResultFieldsMode, CollectionInfo, QueryWarning, ResultsPage, SuggestionsPage, AdvancedOptions, AggregateType, AggregateOp, SortField } from '../../services/be-open.service';
 import { BucketObject } from '../../model/BucketObject';
 import { TranslateService } from '@ngx-translate/core';
 import { UntypedFormGroup, UntypedFormControl } from '@angular/forms';
@@ -16,6 +16,7 @@ import { ConfigService } from '../../services/config.service';
 import { QueryRequest, SNIPPET_LANGS, SnippetLang, toSnippet } from './request-snippets';
 import { FALLBACK_GQL_EXAMPLES, GqlExample, SOURCES_DISCOVERY_QUERY, SURVEYS_DISCOVERY_QUERY, buildGqlExamples } from './graphql-editor/graphql-examples';
 import { DEFAULT_SQL_EXAMPLES, SqlExample } from './sql-editor/sql-editor.component';
+import { AiApply } from './ai-search/ai-search.component';
 
 /**
  * A filter of a ready search, of the kind of an Advanced search line (its value type):
@@ -127,6 +128,9 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
 
   form: UntypedFormGroup;
   modes: string[] = ["Simple search", "Advanced search", "Query SQL", "Query GraphQL"];
+  /** The fifth mode, when the Query-Engine has the AI search on (see refreshModes). */
+  static readonly AI_MODE = "AI search";
+  aiInfo: AiInfo | null = null;
   lines: any[] = [{ key: "", value: "" }];
   type: string;
   value: string = "";
@@ -531,6 +535,12 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
     this.authenticatedSub = this.auth.authenticated$?.subscribe(loggedIn => {
       if (loggedIn !== this.loggedIn) this.openGroup = null;
       this.loggedIn = loggedIn;
+      this.refreshModes();
+    });
+    // the AI search: a fifth mode only when the Query-Engine has it on
+    void this.beopenAPI.getAiInfo?.().then(info => {
+      this.aiInfo = info;
+      this.refreshModes();
     });
     this.applyLinkFilters();
     this.getUser();
@@ -934,9 +944,81 @@ export class QueryEngineComponent implements OnInit, OnChanges, AfterViewInit, O
     return this.collectionOptions.filter(c => this.collectionAvailable(c, mode) && this.isCollectionSelected(c.id)).map(c => c.id);
   }
 
-  /** Simple / Advanced search with no collection to search: Apply Query and Find all are disabled. */
+  /** Simple / Advanced / AI search with no collection to search: Apply Query and Find all (and the AI search) are disabled. */
   get noCollectionSelected(): boolean {
-    return (this.mode === 'Simple search' || this.mode === 'Advanced search') && this.collectionsFor()?.length === 0;
+    return (this.mode === 'Simple search' || this.mode === 'Advanced search' || this.mode === QueryEngineComponent.AI_MODE) && this.collectionsFor()?.length === 0;
+  }
+
+  // ---- AI search (the fifth mode): a request in words -> a search proposed by an LLM, applied to the form of its mode
+
+  /**
+   * The AI search is a mode for a user who can use it: the Query-Engine has it on, and the user is logged in (or there is
+   * no login). Left while it is the mode on screen: the first of the others.
+   */
+  private refreshModes(): void {
+    const ai = QueryEngineComponent.AI_MODE;
+    const on = !!this.aiInfo?.enabled && (!this.authEnabled || this.loggedIn);
+    const has = this.modes.includes(ai);
+    if (on && !has) this.modes = [...this.modes, ai];
+    if (!on && has) {
+      this.modes = this.modes.filter(m => m !== ai);
+      if (this.mode === ai) this.setMode(this.modes[1]);
+    }
+  }
+
+  /** The collections the AI search is told about: those of "Search in" (the same array while they do not change) */
+  get aiCollections(): string[] | undefined {
+    const next = this.collectionsFor(QueryEngineComponent.AI_MODE);
+    if (JSON.stringify(next) !== JSON.stringify(this.aiCollectionsShown)) this.aiCollectionsShown = next;
+    return this.aiCollectionsShown;
+  }
+  private aiCollectionsShown?: string[];
+
+  /** A proposal in words, one line each: the filters as the ready searches show them, the text, the collections. */
+  describeAiQuery = (query: AiQuery): string[] => {
+    if (query.mode === 'simple') {
+      const where = query.collections?.length ? [`${this.tr('Search in')}: ${query.collections.map(id => this.beopenAPI.collectionLabel(id)).join(', ')}`] : [];
+      return [query.text, ...where];
+    }
+    if (query.mode !== 'advanced') return [];
+    const [preset] = QueryEngineComponent.readPresetSearches([query.search]);
+    // the first line of the title of a ready search is its label
+    return preset ? this.presetTitle(preset).split('\n').slice(1) : [];
+  };
+
+  /**
+   * The user took a proposal: it goes in the form of its search (as the buttons of the ready searches do, for the Advanced
+   * search), and with `run` the search starts as if Apply Query was pressed. Without it the user looks at the form first.
+   */
+  applyAiQuery({ query, run }: AiApply): void {
+    switch (query.mode) {
+      case 'advanced': {
+        const [preset] = QueryEngineComponent.readPresetSearches([query.search]);
+        if (!preset) {
+          this.createToastr('warning', this.tr('AI search'), this.tr('AI proposal not applied'));
+          return;
+        }
+        this.setMode('Advanced search');
+        this.applyPresetSearch(preset);
+        break;
+      }
+      case 'simple':
+        this.setMode('Simple search');
+        this.value = query.text;
+        if (query.collections?.length)
+          this.selectPresetCollections({ label: '', filters: [], collections: query.collections });
+        break;
+      case 'sql':
+        this.setMode('Query SQL');
+        this.sqlQuery = query.sql;
+        break;
+      case 'graphql':
+        this.setMode('Query GraphQL');
+        this.graphqlText = query.query;
+        break;
+    }
+    if (run) this.minioQuery(false);
+    else this.createToastr('info', this.tr('AI search'), this.tr('AI proposal applied'));
   }
 
   /**

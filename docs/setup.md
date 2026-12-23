@@ -121,8 +121,8 @@ buttons; nothing is written until **Save**. The conversation stays in the page; 
 The LLM is set in the step **Operations**, group *AI assistant* (the `ai` of the Query-Engine config):
 
 - `provider`: `openai` - any API compatible with OpenAI's chat completions: OpenAI, Azure OpenAI, Mistral, and local
-  models with Ollama, LM Studio or vLLM - or `anthropic`; empty: off.
-- `url`: the base of the API (empty: `https://api.openai.com/v1` / `https://api.anthropic.com`; Ollama on the computer:
+  models with Ollama, LM Studio or vLLM - `anthropic` or `gemini` (Google AI Studio); empty: off.
+- `url`: the base of the API (empty: the one of the provider, `https://api.openai.com/v1` / `https://api.anthropic.com`; Ollama on the computer:
   `http://localhost:11434/v1`), `model`, `apiKey` (empty for a local model; computed in the file, e.g. with
   `secrets.js`, it is read from there), `timeout` (ms, 60000).
 
@@ -132,6 +132,8 @@ checked before it is shown: a change to an unknown field, to a password, with a 
 dropped (the panel lists them under *Dropped*), and a new entry loses its secrets - the panel says which ones to type.
 Do not write passwords in the request. The request goes from the page to the local server of the setup, which calls
 the LLM (`setup/lib/assistant.js`): the key never leaves this computer except towards the provider.
+
+The same LLM serves the [AI search](ai-search.html) of the frontend (checkbox *AI search in the frontend*, and *Each user may use their own provider, model and key*).
 
 The description of the fields is long (about 15,000 tokens): a local model needs a context of at least 32K (Ollama:
 `OLLAMA_CONTEXT_LENGTH=32768`, or `num_ctx` in its Modelfile), else it sees only part of it.

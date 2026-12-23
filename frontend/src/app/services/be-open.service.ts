@@ -142,6 +142,50 @@ export interface CollectionInfo {
   sql?: boolean;
 }
 
+/** GET /api/ai/info: the AI search of the Query-Engine (no secrets). */
+export interface AiInfo {
+  enabled: boolean;
+  /** The model the server offers (its key is never sent here). */
+  server: { provider: string; model: string } | null;
+  /** The user may bring its own provider, model and key. */
+  personalKeys: boolean;
+  /** The providers offered for an own key. */
+  providers: string[];
+}
+
+/** The model of the user: provider (one of AiInfo.providers), model and key. The key stays in the memory of the page. */
+export interface AiOwnModel {
+  provider: string;
+  model: string;
+  apiKey: string;
+}
+
+export interface AiMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+/**
+ * A search proposed by the LLM, checked by the Query-Engine. advanced: `search` is a ready search of config.json
+ * (presetSearches: label, filters, fields, result, match, sameElement, collections).
+ */
+export type AiQuery =
+  | { mode: 'advanced'; search: any }
+  | { mode: 'simple'; text: string; collections?: string[] }
+  | { mode: 'sql'; sql: string }
+  | { mode: 'graphql'; query: string };
+
+export interface AiAnswer {
+  reply: string;
+  query: AiQuery | null;
+  /** A field of the proposal that no collection has: probably invented. */
+  warnings: { code: string; field?: string }[];
+  /** What the Query-Engine left out of the proposal, and why. */
+  dropped: string[];
+  /** provider: model, when it is the one of the server. */
+  model?: string;
+}
+
 /**
  * assets/query-examples.json (optional, can be mounted with a volume): "sql" replaces the built-in SQL examples,
  * "graphql" is added after the GraphQL examples built from the data. A query is a string or a list of lines.
@@ -490,6 +534,38 @@ export class BeopenAPIService {
         .filter((c: any) => typeof c?.id === "string")
         .map((c: any) => ({ id: c.id, advancedSearch: c.advancedSearch !== false, simpleSearch: c.simpleSearch !== false, ...(typeof c.default === "boolean" ? { default: c.default } : {}), ...(typeof c.sql === "boolean" ? { sql: c.sql } : {}) })))
       .catch(() => []);
+  }
+
+  /** Whether the AI search is on (GET /api/ai/info); off for an older Query-Engine or when it does not answer. */
+  getAiInfo(): Promise<AiInfo> {
+    return firstValueFrom(this.http.get<any>(`${this.queryEngineBaseUrl}/api/ai/info`))
+      .then(res => ({
+        enabled: res?.enabled === true,
+        server: res?.server && typeof res.server.model === "string" ? { provider: String(res.server.provider), model: res.server.model } : null,
+        personalKeys: res?.personalKeys === true,
+        providers: Array.isArray(res?.providers) ? res.providers.filter((p: any) => typeof p === "string") : []
+      }))
+      .catch(() => ({ enabled: false, server: null, personalKeys: false, providers: [] }));
+  }
+
+  /**
+   * A request in words -> a search proposed by the LLM (POST /api/ai/search). `llm`: the model of the user (sent with each
+   * request and never kept by the Query-Engine); none: the one of the server. Rejects with the text of the error.
+   */
+  aiSearch(messages: AiMessage[], visibility: string, options: { collections?: string[]; llm?: AiOwnModel; lang?: string } = {}): Promise<AiAnswer> {
+    const body = { messages, ...(options.collections ? { collections: options.collections } : {}), ...(options.llm ? { llm: options.llm } : {}), ...(options.lang ? { lang: options.lang } : {}) };
+    return firstValueFrom(this.http.post<any>(`${this.queryEngineBaseUrl}/api/ai/search`, body, { headers: new HttpHeaders(definedHeaders({ visibility })) }))
+      .then(res => ({
+        reply: typeof res?.reply === "string" ? res.reply : "",
+        query: res?.query && typeof res.query.mode === "string" ? res.query : null,
+        warnings: Array.isArray(res?.warnings) ? res.warnings : [],
+        dropped: Array.isArray(res?.dropped) ? res.dropped.filter((d: any) => typeof d === "string") : [],
+        ...(typeof res?.model === "string" ? { model: res.model } : {})
+      }))
+      .catch(error => {
+        const detail = typeof error?.error === "string" && error.error ? error.error : error?.message || String(error);
+        throw new Error(detail);
+      });
   }
 
   /**
