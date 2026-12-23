@@ -54,6 +54,10 @@ Things that are easy to get wrong and slow to rediscover.
   `MONGO_TEST_URL`. Setup: the wizard model is built in a `vm` context (`setup/test/plugins.test.js`; compare its
   objects through JSON). Frontend: vitest without TestBed (components are created with fake services), templates are
   checked only by `npm run build`; every text in `assets/i18n/en.json` and `it.json`.
+- **LLM client.** `Query-Engine/utils/llm.js` (OpenAI compatible, Anthropic, Gemini) serves both the AI search of the
+  Query-Engine and the assistant of the guided setup (`setup/lib/assistant.js` requires it from there). It is not a
+  shared file. In the AI search the LLM sees only field names, never data, and runs nothing: whatever it proposes is
+  validated by `api/services/aiSearch.js` and run only by the user from the form.
 - **Tests named by path in the CI.** `.github/workflows/tests-heavy.yml` (the nightly run against real
   Elasticsearch, Kafka, Cassandra) lists its test files: moving or renaming one of them means updating it there too.
 - **Optional drivers** (`optionalDriver: true`) are not in `package.json`: a test that needs one skips itself or uses

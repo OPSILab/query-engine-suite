@@ -24,6 +24,7 @@ frontend for you.
 - [Guided setup](setup.html): the first installation, `setup.cmd` / `setup.sh`.
 - [Architecture](architecture.html): the components and how data flows between them.
 - [Query Engine](query-engine.html): the four kinds of query and the endpoints.
+- [AI search](ai-search.html): a request in words, a search proposed by an LLM (optional).
   - [Advanced search paging](advanced-search-paging.html): reading every result, page by page, with or without unwrap.
   - [Query cache](cache.html): **versions, backups and deactivation**, three different things.
   - [Status log](status-log.html): the HTTP requests of the Source-Connector, failed and successful.
